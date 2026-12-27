@@ -388,13 +388,23 @@ class Avahi(unittest.TestCase):
         `pkill` are made up."""
         if tempfile.gettempdir().startswith("/run"):
             self.skipTest("the temporary directory is under /run")
+        namespace = (shutil.which("unshare"), "--user", "--map-root-user",
+                     "--mount", "sh", "-c")
+        # A container may allow the namespaces and still refuse every mount
+        # (Docker's AppArmor profile): asked alone, so that a failure of the
+        # script itself is never taken for it.
+        mounts = subprocess.run([*namespace, "mount -t tmpfs tmpfs /run"],
+                                capture_output=True, text=True, check=False)
+        if mounts.returncode != 0:
+            self.skipTest("no mount in a user namespace here: "
+                          + mounts.stderr.strip())
         done, calls = script(
             "kvmdns0", user(), "tap0", ip=ip, uid=0, me=0,
-            around=(shutil.which("unshare"), "--user", "--map-root-user",
-                    "--mount", "sh", "-c", UP_DOWN))
+            around=(*namespace, UP_DOWN))
         if done.returncode in (98, 99):
             self.skipTest("no tmpfs or no network namespace in a user "
                           "namespace here")
+        self.assertIn("== cell ", done.stdout, done.stderr)
         cell = done.stdout.split("== cell ")[1].split("\n")[0]
         return done, calls.replace(f" {cell}\n", " CELL\n")
 
