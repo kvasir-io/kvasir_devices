@@ -127,7 +127,7 @@ struct SetupPacket {
 // Copied byte for byte out of the controller's setup buffer.
 static_assert(sizeof(SetupPacket) == 8);
 
-/// Full speed: every endpoint's packets are 64 bytes. A backend's MaxPacketSize has to agree.
+/// Full speed: every endpoint's packets are 64 bytes. A backend's maxPacketSize has to agree.
 inline constexpr std::size_t maxPacketSize = 64;
 
 namespace Detail {

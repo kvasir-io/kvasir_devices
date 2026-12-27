@@ -31,7 +31,7 @@ struct Transport : Master {
     }
 
     /// The clock the part asks for, in Hz, or 0: `Config::busClock` (this device), else
-    /// `Chip::I2cMaxClock` (what the part's data sheet allows; not `MaxClock`, which an SPI
+    /// `Chip::i2cMaxClock` (what the part's data sheet allows; not `maxClock`, which an SPI
     /// description of the same part uses for its SPI clock). Both are Units::Hertz.
     template<typename Config,
              typename ChipT>
@@ -40,7 +40,7 @@ struct Transport : Master {
             if constexpr(requires { ChipT::i2cMaxClock; }) {
                 static_assert(Config::busClock.numerical_value_in(Units::si::hertz)
                                 <= ChipT::i2cMaxClock.numerical_value_in(Units::si::hertz),
-                              "Config::busClock is above the chip's Chip::I2cMaxClock");
+                              "Config::busClock is above the chip's Chip::i2cMaxClock");
             }
             return Config::busClock.numerical_value_in(Units::si::hertz);
         } else if constexpr(requires { ChipT::i2cMaxClock; }) {
@@ -87,7 +87,7 @@ struct Device : Engine::Device<Transport<I2c>, Clock, ChipT, Config, Reset, Gate
           }
           return true;
       }(),
-      "Config::address is not one of the addresses this chip can have (Chip::Addresses)");
+      "Config::address is not one of the addresses this chip can have (Chip::addresses)");
 };
 
 template<typename I2c,

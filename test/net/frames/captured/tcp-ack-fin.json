@@ -1,0 +1,26 @@
+[
+  {
+    "name": "tcp-ack-fin-21",
+    "description": "tcp-ack-fin, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500003416d840004006cf42c6336401c6336441cac81f9364278f73d45759508011003f54d000000101080a5fbb5043749c7594",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  },
+  {
+    "name": "tcp-ack-fin-22",
+    "description": "tcp-ack-fin, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000034c5a2400040062078c6336401c6336441cacc1f936bc547ee135c38fc8011003f54d000000101080a6ced05abdadd989e",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

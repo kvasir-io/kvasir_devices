@@ -11,7 +11,7 @@
 namespace Kvasir::I2C {
 
 /// The chips a build knows, as one type: what a bus scan can say about an address. Every
-/// chip whose `Address` or `Addresses` include it is named, so 0x48 reads "VEML6030 /
+/// chip whose `address` or `addresses` include it is named, so 0x48 reads "VEML6030 /
 /// ADS1115 / TMP102 / LM75 / INA219", and the drivers then tell which it is. Two forms of
 /// the answer, both built by the compiler: `hint(a)` is the one preformatted line of up to
 /// `Width` characters (a crowded address -- 0x48 has a dozen candidates -- outgrows a short
@@ -48,8 +48,8 @@ struct SizedCatalogue {
         }
     };
 
-    /// Whether chip C may answer at an address: its default `Address`, or any of the
-    /// `Addresses` it can be strapped to.
+    /// Whether chip C may answer at an address: its default `address`, or any of the
+    /// `addresses` it can be strapped to.
     template<typename C>
     [[nodiscard]] static constexpr bool answersAt(std::uint8_t address) {
         if(static_cast<std::uint8_t>(C::address) == address) { return true; }
@@ -123,7 +123,7 @@ struct SizedCatalogue {
         return n;
     }();
 
-    /// Every name, address by address; `Offsets[a]` is where address a's names start.
+    /// Every name, address by address; `offsets[a]` is where address a's names start.
     static constexpr std::array<std::string_view, entryCount == 0 ? 1 : entryCount> names = [] {
         std::array<std::string_view, entryCount == 0 ? 1 : entryCount> namesHere{};
         std::size_t                                                    n = 0;

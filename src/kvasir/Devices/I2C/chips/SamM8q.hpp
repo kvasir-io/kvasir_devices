@@ -44,7 +44,7 @@ namespace Kvasir::I2C::Chips {
 ///     gnss.turn();
 ///     if(gnss.fresh()) {   // every loop turn: a chunk not taken is overwritten by the next
 ///         ubx.feed(gnss.latest().data(), [&](Kvasir::Gnss::UbxMessage const& m) {
-///             if(m.is(Kvasir::Gnss::Ublox::NavPvtClass, Kvasir::Gnss::Ublox::NavPvtId)) {
+///             if(m.is(Kvasir::Gnss::Ublox::navPvtClass, Kvasir::Gnss::Ublox::navPvtId)) {
 ///                 auto const pvt = Kvasir::Gnss::Ublox::decodeNavPvt(m.payload);
 ///                 if(pvt.fixType == Kvasir::Gnss::Ublox::FixType::fix3d) { ... pvt.lat ... }
 ///             }
@@ -56,7 +56,7 @@ namespace Kvasir::I2C::Chips {
 /// is 100 bytes a second, and the receiver's default NMEA output before the port is
 /// configured is a few hundred.
 ///
-/// The bring-up is three write groups with `Initial`, so they are written again after every
+/// The bring-up is three write groups with `initial`, so they are written again after every
 /// reset of the device (the part keeps its configuration in RAM unless it is saved, 3.1):
 ///   Port            UBX-CFG-PRT for DDC (0x06 0x00, 32.10.25.5): portID 0, slaveAddr 0x42
 ///                   kept, input protocols UBX, output UBX only -- NMEA output stops, which the
@@ -91,8 +91,8 @@ namespace Kvasir::I2C::Chips {
 /// UART uses them too.
 
 /// `MaxChunk`: the most bytes one poll takes (2 + MaxChunk of the group's buffer).
-/// `CommandBytes`: the longest frame Command sends. `Timing`: `Period`, how often the stream is
-/// polled (50 ms), and `MeasRate`, the measurement rate the bring-up sets and with it how often
+/// `CommandBytes`: the longest frame Command sends. `Timing`: `period`, how often the stream is
+/// polled (50 ms), and `measRate`, the measurement rate the bring-up sets and with it how often
 /// UBX-NAV-PVT comes (1 s); either may be left out.
 template<std::uint8_t MaxChunk     = 128,
          std::size_t  CommandBytes = 100,

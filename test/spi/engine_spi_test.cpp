@@ -239,6 +239,24 @@ void mpu9250() {
     checkEq(part.reg[0x1C], 0x08, "ACCEL_FS_SEL 1 written");
     checkEq(d.latest().accel[0], 2'000'000, "the same counts are 2 g now");
 
+    testCase("MPU-9250 on SPI: gone (its data line open), and nothing on SPI can say so");
+    auto const bringUps = d.bringUps();
+    Bus::exchange       = [](std::uint8_t) { return std::uint8_t{0xFF}; };
+    runUntil(d, [] { return false; }, 4500ms);
+    check(d.valid(), "for its limit the last sample stands");
+    check(runUntil(d, [&] { return !d.valid(); }, 1s), "and not for ever");
+    check(!runUntil(
+            d,
+            [&] { return d.valid() || d.answering(); },
+            5s),
+          "neither valid nor answering while it is gone");
+    part.written.clear();
+    Bus::exchange = [](std::uint8_t m) { return part.exchange(m); };
+    check(runUntil(d, [&] { return d.valid(); }, 2s), "back, and valid by itself");
+    check(d.bringUps() == bringUps + 1, "after one bring-up");
+    checkEq(part.reg[0x1C], 0x08, "with the range it was given");
+    checkEq(d.latest().accel[0], 2'000'000, "and decoded with it");
+
     testCase("MPU-9250 on SPI: a part with another id gets nothing written");
     part           = SpiRegisters{};
     part.reg[0x75] = 0x68;   // an MPU-6050

@@ -1,0 +1,13 @@
+[
+  {
+    "name": "lan-eth-88e1-7",
+    "description": "eth-88e1, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "ffffffffffff02000000100788e10000a000b0521c72d977000000000000000000000000000000000000000000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

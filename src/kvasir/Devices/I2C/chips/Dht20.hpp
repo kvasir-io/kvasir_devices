@@ -25,7 +25,7 @@ namespace Kvasir::I2C::Chips {
 /// `calibrated()` once the part is up and requests it if not. Restore reads the status
 /// again at its end, which is its Sample. Fixed at 0x38.
 ///
-/// RegisterBytes is 1 only so the write-back can take its two bytes from the buffer behind a
+/// `registerBytes` is 1 only so the write-back can take its two bytes from the buffer behind a
 /// register byte (0xBB, 0xBC, 0xBE); every other step is a plain command or read.
 struct Dht20 {
     static constexpr std::string_view        name    = "DHT20";

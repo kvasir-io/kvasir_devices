@@ -3,6 +3,7 @@
 #include "Harness.hpp"
 #include "SdModel.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -191,6 +192,235 @@ void writeRejected() {
     check(c.up(), "still up");
 }
 
+std::array<std::byte,
+           512>
+filled(std::uint8_t v) {
+    std::array<std::byte, 512> b{};
+    b.fill(std::byte{v});
+    return b;
+}
+
+/// The outcome of the operation that was just started.
+SdResult outcome(Card&    c,
+                 SdResult started) {
+    if(started != SdResult::ok) { return started; }
+    std::optional<SdResult> done{};
+    runUntil(c, [&] { return (done = c.takeDone()).has_value(); });
+    return done.value_or(SdResult::notReady);
+}
+
+/// Over before it returns, so `out` may be a temporary.
+SdResult written(Card&                  c,
+                 std::uint32_t          lba,
+                 std::array<std::byte,
+                            512> const& out) {
+    return outcome(c, c.write(lba, out));
+}
+
+SdResult readInto(Card&            c,
+                  std::uint32_t    lba,
+                  std::array<std::byte,
+                             512>& in) {
+    return outcome(c, c.read(lba, in));
+}
+
+void cardChecksCrc() {
+    testCase("the bring-up switches the card's CRC check on before the first ACMD41 (7.2.2)");
+    fresh();
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    check(runUntil(c, [&] { return c.up(); }), "comes up");
+    auto const crcOn = std::ranges::find(model.commands, std::uint8_t{59});
+    check(crcOn != model.commands.end()
+            && crcOn < std::ranges::find(model.commands, std::uint8_t{41}),
+          "CMD59 before ACMD41");
+    check(model.crcOn && c.crcChecked(), "and on");
+
+    testCase("a bit that turns over in the data of a write is crcError, and nothing is stored");
+    model.blocks[3][100] = 0x77;
+    auto const out       = filled(0xA5);
+    model.flipWrites     = 1;
+    check(written(c, 3, out) == SdResult::crcError, "crcError");
+    checkEq(model.blocks[3][100], 0x77, "the card kept the block it had");
+    checkEq(c.crcErrors(), 1U, "counted");
+    check(c.ready(), "still up");
+    check(written(c, 3, out) == SdResult::ok, "again: ok");
+    checkEq(model.blocks[3][100], 0xA5, "and stored");
+
+    testCase("a bit that turns over in the address of a write is crcError, and no block changes");
+    auto const before = model.blocks;
+    model.flipArgOf   = 24;
+    check(written(c, 8, filled(0x11)) == SdResult::crcError, "crcError");
+    check(model.blocks == before, "no block written");
+    check(c.ready(), "still up");
+
+    testCase("a bit that turns over in the address of a read is crcError, not another block");
+    model.blocks[8].fill(0x88);
+    model.blocks[8 ^ 4].fill(0xCC);
+    std::array<std::byte, 512> in{};
+    model.flipArgOf = 17;
+    check(readInto(c, 8, in) == SdResult::crcError, "crcError");
+    check(readInto(c, 8, in) == SdResult::ok && in == filled(0x88), "again: the right block");
+    checkEq(c.crcErrors(), 3U, "each counted");
+    checkEq(c.rejectedInRow(), 0, "none of them a rejection");
+    checkEq(c.bringUps(), 1U, "none of them a lost card");
+}
+
+void bringUpCrcError() {
+    testCase("a bit that turns over in the bring-up is tried again");
+    fresh();
+    model.flipArgOf = 9;
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    check(!runUntil(c, [&] { return c.up(); }, 5'000), "not up at first");
+    check(c.crcErrors() == 1 && Log::warnings == 1, "counted and logged");
+    check(runUntil(c, [&] { return c.up(); }), "up at the next try");
+    checkEq(c.blocks(), (61'047U + 1U) * 1024U, "with the right capacity");
+}
+
+void failsWhileProgramming() {
+    testCase("an error the card finds while it programs is asked for with CMD13 (7.2.4)");
+    fresh();
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    runUntil(c, [&] { return c.up(); });
+    model.failNextProgramming = true;
+    check(written(c, 3, filled(1)) == SdResult::rejected, "rejected");
+    check(c.up(), "still up");
+    checkEq(c.rejectedInRow(), 1, "a bad block so far");
+    check(written(c, 3, filled(1)) == SdResult::ok, "the next one: ok");
+    checkEq(c.rejectedInRow(), 0, "the streak is over");
+    checkEq(model.blocks[3][0], 1, "stored");
+}
+
+void refusedWriteLeavesNoTrace() {
+    testCase(
+      "a write error (110): its cause is read at once, and not blamed on the next block (7.3.4)");
+    fresh();
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    runUntil(c, [&] { return c.up(); });
+    model.rejectNextWrite = true;
+    check(written(c, 3, filled(1)) == SdResult::rejected, "rejected");
+    checkEq(model.status, 0, "the cause is read");
+    check(Log::warnings == 1, "and logged");
+    check(written(c, 4, filled(2)) == SdResult::ok, "the next block: ok");
+    checkEq(model.blocks[4][0], 2, "stored");
+    checkEq(c.rejectedInRow(), 0, "the streak is over");
+
+    testCase("an address past the end, refused in R1: the same for a write and a read");
+    std::array<std::byte, 512> in{};
+    check(written(c, c.blocks(), filled(3)) == SdResult::rejected, "a write: rejected");
+    check(written(c, 4, filled(4)) == SdResult::ok, "the next one: ok");
+    check(readInto(c, c.blocks(), in) == SdResult::rejected, "a read: rejected");
+    check(written(c, 4, filled(5)) == SdResult::ok, "the next write: ok");
+    check(readInto(c, 4, in) == SdResult::ok && in == filled(5), "stored");
+    checkEq(c.bringUps(), 1U, "no lost card");
+
+    testCase("a refusal whose status names no cause is a rejection all the same");
+    model.noCause = true;
+    check(written(c, c.blocks(), filled(6)) == SdResult::rejected, "a write past the end");
+    check(readInto(c, c.blocks(), in) == SdResult::rejected, "a read past the end");
+    model.rejectNextWrite = true;
+    check(written(c, 4, filled(6)) == SdResult::rejected, "a write error (110)");
+    checkEq(c.rejectedInRow(), 3, "each counted once");
+
+    testCase("an error in the R1 of CMD13 is one too");
+    model.nextStatusR1 = 0x40;
+    check(written(c, 4, filled(6)) == SdResult::rejected, "rejected");
+    check(written(c, 4, filled(6)) == SdResult::ok, "the next one: ok");
+}
+
+void crcSwitchDisturbed() {
+    testCase("the bit in CMD59 that means \"on\" turns over: the check is on all the same");
+    fresh();
+    model.flipArgOf   = 59;
+    model.flipArgMask = 0x01;
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    check(runUntil(c, [&] { return c.up(); }), "comes up");
+    check(model.crcOn && c.crcChecked(), "crcChecked() says what the card does");
+    model.blocks[3][100] = 0x77;
+    model.flipWrites     = 1;
+    check(written(c, 3, filled(0xA5)) == SdResult::crcError, "a disturbed block is seen");
+    checkEq(model.blocks[3][100], 0x77, "and not stored");
+}
+
+void crcErrorsWithoutEnd() {
+    testCase("CRC errors without end: logged, and after eight in a row the card counts as lost");
+    fresh();
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    runUntil(c, [&] { return c.up(); });
+    Log::reset();
+    model.flipWrites = 7;
+    for(int i = 0; i < 7; ++i) {
+        check(written(c, 3, filled(1)) == SdResult::crcError && c.up(), "crcError, still up");
+    }
+    check(Log::warnings >= 1 && Log::warnings < 7, "logged, and not every time");
+    check(written(c, 3, filled(1)) == SdResult::ok, "a good one ends the streak");
+    std::array<std::byte, 512> in{};
+    int                        tries = 0;
+    for(; tries < 100 && c.up(); ++tries) {
+        // both directions count: a write the card refuses, a read the driver does
+        model.flipWrites      = 1;
+        model.corruptNextRead = true;
+        check((tries % 2 == 0 ? written(c, 3, filled(1)) : readInto(c, 3, in))
+                == SdResult::crcError,
+              "crcError");
+        model.flipWrites      = 0;
+        model.corruptNextRead = false;
+    }
+    checkEq(tries, 8, "eight in a row");
+    check(!c.up() && c.link() == Kvasir::Link::absent, "lost, and link() says so");
+    check(runUntil(c, [&] { return c.up(); }), "brought up again by itself");
+    check(c.bringUps() == 2 && c.link() == Kvasir::Link::answering, "once");
+    model.flipWrites = 1;
+    check(written(c, 3, filled(2)) == SdResult::crcError && c.up(), "the streak starts over");
+    check(written(c, 3, filled(2)) == SdResult::ok, "and the next one: ok");
+}
+
+void version1Card() {
+    testCase("a version 1.x card: CMD8 answered 0x0D, byte addresses, the capacity of a CSD 1.0");
+    fresh();
+    model.version1 = true;
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    check(runUntil(c, [&] { return c.up(); }, 5'000), "comes up at the first try");
+    check(!c.highCapacity() && c.crcErrors() == 0, "no CCS, and no CRC error");
+    checkEq(c.blocks(), 2U * 1024U * 1024U, "1 GB");
+    check(written(c, 3, filled(7)) == SdResult::ok, "written");
+    checkEq(model.blocks[3U * 512U][0], 7, "at the byte address");
+}
+
+void crcCheckedOfALostCard() {
+    testCase("crcChecked() speaks of the card that is there, not of the last one");
+    fresh();
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    runUntil(c, [&] { return c.up(); });
+    check(c.crcChecked(), "on");
+    Bus::exchange = {};   // pulled: MISO floats high
+    std::array<std::byte, 512> in{};
+    check(readInto(c, 1, in) == SdResult::timeout, "the read times out");
+    runUntil(c, [] { return false; }, 20'000);
+    check(!c.up() && !c.crcChecked(), "no card, no check");
+}
+
+void cardWithoutCrcOption() {
+    testCase("a card that does not know CMD59 is used without the check, and the log says so");
+    fresh();
+    model.noCrcOption = true;
+    Card                     c{};
+    Spi::BusScope<Bus> const cScope{};
+    check(runUntil(c, [&] { return c.up(); }), "comes up");
+    check(!c.crcChecked() && Log::warnings == 1, "crcChecked() and the log say so");
+    std::array<std::byte, 512> in{};
+    check(written(c, 3, filled(9)) == SdResult::ok && readInto(c, 3, in) == SdResult::ok
+            && in == filled(9),
+          "written and read back");
+}
+
 void writeBusyTooLong() {
     testCase("busy past the spec's 500 ms is a timeout, and the card is brought up again");
     fresh();
@@ -304,6 +534,15 @@ int main() {
     busFault();
     noToken();
     writeRejected();
+    cardChecksCrc();
+    bringUpCrcError();
+    failsWhileProgramming();
+    refusedWriteLeavesNoTrace();
+    crcSwitchDisturbed();
+    crcErrorsWithoutEnd();
+    version1Card();
+    crcCheckedOfALostCard();
+    cardWithoutCrcOption();
     writeBusyTooLong();
     rejectedInARowIsLost();
     loopStallCutsTheHold();

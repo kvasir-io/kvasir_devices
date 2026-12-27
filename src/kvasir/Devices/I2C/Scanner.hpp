@@ -141,7 +141,7 @@ public:
         ack,       ///< something answers there
         nak,       ///< nothing does
         fault,     ///< a bus fault, not a NAK: it says nothing about the address
-        lost,      ///< no answer within Timeout, given up on
+        lost,      ///< no answer within the probe timeout, given up on
     };
 
     /// A probe of `address` on the bus. False when the queue is full: try again next turn.

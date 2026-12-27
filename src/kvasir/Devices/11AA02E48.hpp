@@ -35,7 +35,7 @@ namespace Kvasir { namespace Eeprom11AA02E48 {
         using std::chrono::microseconds;
         static constexpr microseconds halfBit = Timing::halfBit;
         static_assert(halfBit >= microseconds{5} && halfBit <= microseconds{50},
-                      "UNI/O bit period T_E = 2 x HalfBit is 10 .. 100 us");
+                      "UNI/O bit period T_E = 2 x halfBit is 10 .. 100 us");
         bool error = false;
         // Counted here, logged once the line is released: a log call between two half bits
         // stretches the next one, and the part answers that by going idle.
@@ -46,7 +46,7 @@ namespace Kvasir { namespace Eeprom11AA02E48 {
         auto clearPin = []() { apply(makeOutput(Pin{}), clear(Pin{})); };
 
         // Each half bit is sampled a quarter bit into it, and the bit's remainder is waited out
-        // from that sample on, so the sample point does not drift when HalfBit is odd.
+        // from that sample on, so the sample point does not drift when halfBit is odd.
         static constexpr microseconds quarter = halfBit / 2;
         static constexpr microseconds rest    = halfBit - quarter;
 

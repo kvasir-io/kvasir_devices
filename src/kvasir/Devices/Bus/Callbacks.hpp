@@ -1,4 +1,5 @@
 #pragma once
+#include "kvasir/Util/attributes.hpp"
 
 // The one callback rule of the queued buses (I2C/Controller/QueueCore.hpp, SPI/QueueCore.hpp): every callback runs
 // through Invoker::invoke(), which marks it running, and a core starts nothing on the wire while inCallback() - what a
@@ -16,6 +17,7 @@ public:
 
     template<typename Callback,
              typename Result>
+    [[KVASIR_WARM_FUNC]]
     void invoke(Callback const& cb,
                 Result          result) {
         if(!cb) { return; }

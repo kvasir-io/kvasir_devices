@@ -1,0 +1,85 @@
+"""Mutants the test `test_neighbor_check` has to notice (tools/net_mutate.py)."""
+
+FILE = 'test/net/NeighborCheck.hpp'
+
+
+def _mutant(name, old, new):
+    return {
+        'name': name,
+        'file': FILE,
+        'old': old,
+        'new': new,
+        'target': 'test_neighbor_check',
+        'command': ['{build}/net/test_neighbor_check'],
+    }
+
+
+MUTANTS = [
+    _mutant('a packet of any length names its sender',
+            '''        if(bytes.size() < ethernet + arpBytes || bytes.u16(12) != 0x0806''',
+            '''        if(bytes.size() < ethernet || bytes.u16(12) != 0x0806'''),
+    _mutant('any EtherType is ARP',
+            '''bytes.u16(12) != 0x0806 ||''',
+            '''bytes.u16(12) == 0x0001 ||'''),
+    _mutant('any hardware type is Ethernet',
+            '''bytes.u16(ethernet) != 1''',
+            '''bytes.u16(ethernet) == 0'''),
+    _mutant('any protocol is IPv4',
+            '''bytes.u16(ethernet + 2) != 0x0800''',
+            '''bytes.u16(ethernet + 2) == 0x0001'''),
+    _mutant('any hardware address length is 6',
+            '''bytes.u8(ethernet + 4) != 6''',
+            '''bytes.u8(ethernet + 4) == 0'''),
+    _mutant('any protocol address length is 4',
+            '''bytes.u8(ethernet + 5) != 4''',
+            '''bytes.u8(ethernet + 5) == 0'''),
+    _mutant("a station's address is judged",
+            '''        if(isStation(sender)) { return; }''',
+            '''        if(isStation(sender) && sender[0] == 0x77) { return; }'''),
+    _mutant('the target address is read as the one named',
+            '''sender[i] = bytes.u8(ethernet + 8 + i);''',
+            '''sender[i] = bytes.u8(ethernet + 18 + i);'''),
+    _mutant('an address named again keeps its first time',
+            '''            known->at = now;
+''',
+            '''            known->at = std::min(known->at, now);
+'''),
+    _mutant('an address named again keeps its probing start',
+            '''            known->firstStale.reset();
+''',
+            '''            (void)known->firstStale.has_value();
+'''),
+    _mutant('every frame past ReachableTime starts the probing anew',
+            '''        if(!known->firstStale) { known->firstStale = now; }''',
+            '''        known->firstStale = now;'''),
+    _mutant('a frame at ReachableTime is still within it',
+            '''        if(since < bounds_.reachableTime) { return std::nullopt; }''',
+            '''        if(since <= bounds_.reachableTime) { return std::nullopt; }'''),
+    _mutant('the probing ends a millisecond early',
+            '''        if(now - *known->firstStale <= probing + bounds_.slack) { return std::nullopt; }''',
+            '''        if(now - *known->firstStale < probing + bounds_.slack) { return std::nullopt; }'''),
+    _mutant('no slack after the probes',
+            '''        if(now - *known->firstStale <= probing + bounds_.slack) { return std::nullopt; }''',
+            '''        if(now - *known->firstStale <= probing) { return std::nullopt; }'''),
+    _mutant('twice the slack after the probes',
+            '''        if(now - *known->firstStale <= probing + bounds_.slack) { return std::nullopt; }''',
+            '''        if(now - *known->firstStale <= probing + bounds_.slack * 2) { return std::nullopt; }'''),
+    _mutant('one probe, not MAX_UNICAST_SOLICIT',
+            '''bounds_.retransTimer * bounds_.maxUnicastSolicit''',
+            '''bounds_.retransTimer * (bounds_.maxUnicastSolicit / 3)'''),
+    _mutant('no DELAY_FIRST_PROBE_TIME',
+            '''          = bounds_.delayFirstProbe + bounds_.retransTimer''',
+            '''          = bounds_.delayFirstProbe * 0 + bounds_.retransTimer'''),
+    _mutant('the lifetime ends a millisecond early',
+            '''            if(since <= bounds_.lifetime + bounds_.slack) { return std::nullopt; }''',
+            '''            if(since < bounds_.lifetime + bounds_.slack) { return std::nullopt; }'''),
+    _mutant('twice the slack after the lifetime',
+            '''            if(since <= bounds_.lifetime + bounds_.slack) { return std::nullopt; }''',
+            '''            if(since <= bounds_.lifetime + bounds_.slack * 2) { return std::nullopt; }'''),
+    _mutant('the detection read the wrong way round',
+            '''        if(!bounds_.detection) {''',
+            '''        if(bounds_.detection) {'''),
+    _mutant('no frame is judged',
+            '''        if(known == named_.end()) { return std::nullopt; }''',
+            '''        if(known == named_.end() || bounds_.slack.count() >= 0) { return std::nullopt; }'''),
+]

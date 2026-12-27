@@ -1,0 +1,29 @@
+// The peer closes first (RFC 9293 section 3.6, case 2; figure 13's right column):
+//   ESTABLISHED --FIN/ACK--> CLOSE-WAIT --close/FIN--> LAST-ACK --ACK of FIN--> CLOSED
+// The peer's FIN is acknowledged at once and a read then sees the end of the stream (RFC 9293 section 3.10.7.4,
+// eighth step: "signal the user 'connection closing'"); close() sends our FIN; its acknowledgement deletes the
+// connection (LAST-ACK STATE: "delete the TCB, enter the CLOSED state"). A segment for it after that is answered as
+// for any connection that does not exist (section 3.10.7.1): <SEQ=SEG.ACK><CTL=RST>.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 12000 <mss 1100,sackOK,nop,nop>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.03 < . 1:1(0) ack 1 win 12000
+   +0 accept(3, ..., ...) = 4
+
+// CLOSE-WAIT: the FIN acknowledged without waiting for the delayed-ACK timer, the stream's end read.
+ +.03 < F. 1:1(0) ack 1 win 12000
+   +0 > . 1:1(0) ack 2
+   +0 read(4, ..., 500) = 0
+
+// LAST-ACK, then CLOSED.
+ +.03 close(4) = 0
+   +0 > F. 1:1(0) ack 2
+ +.03 < . 2:2(0) ack 2 win 12000
+
+// No connection any more: data for it is reset.
+ +.03 < P. 2:102(100) ack 2 win 12000
+   +0 > R 2:2(0)

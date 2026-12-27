@@ -192,13 +192,13 @@ namespace Ssd1306Detail {
 ///
 /// `set<Page>(p, bytes)` writes one page; the write group's values *are* the frame, so a
 /// canvas can draw into them (`items<Page>()` and `touch<Page>(p)`) and only the pages that
-/// changed go on the wire. The bring-up leaves the display off, `Page::Initial` blanks
-/// every page and `Power::Initial` turns it on -- in that order, because write groups are
+/// changed go on the wire. The bring-up leaves the display off, `Page::initial` blanks
+/// every page and `Power::initial` turns it on -- in that order, because write groups are
 /// served in list order -- so the random RAM a cold controller holds is never shown.
 ///
 /// The panel policy derives from `Ssd1306Detail::PanelDefaults`:
-///   Width, Height     the panel; Height a multiple of 8 the controller can drive
-///   Address           0x3C (SA0 low, the usual) or 0x3D
+///   width, height     the panel; height a multiple of 8 the controller can drive
+///   address           0x3C (SA0 low, the usual) or 0x3D
 ///   columnOffset (0)  where panel column 0 sits in RAM (2 on a 128 px SH1106)
 ///   flipX, flipY      (none) mount orientation, by segment remap and COM scan
 ///   contrast (0x7F)   81h
@@ -243,7 +243,7 @@ struct MonoOled {
     static_assert(width > 0 && Panel::columnOffset + width <= Ctrl::ramColumns,
                   "the panel does not fit the controller's RAM columns");
     static_assert(Panel::displayOffset < Ctrl::maxRows,
-                  "D3h takes 0..MaxRows-1");
+                  "D3h takes 0..maxRows-1");
     static_assert(address == 0x3C || address == 0x3D,
                   "these controllers answer at 0x3C or 0x3D");
     static_assert(pages <= 32,
@@ -286,10 +286,10 @@ private:
     }();
 
     static_assert(commands.n <= Ssd1306Detail::maxUnits,
-                  "the bring-up script outgrew Ssd1306Detail::MaxUnits");
+                  "the bring-up script outgrew Ssd1306Detail::maxUnits");
 
     /// How many transactions the commands pack into: a control byte and up to seven command
-    /// bytes each (Step::InlineBytes is 8), never splitting a command from its argument.
+    /// bytes each (Step::inlineBytes is 8), never splitting a command from its argument.
     static constexpr auto packing = [] {
         struct Chunk {
             std::size_t first{};

@@ -188,7 +188,7 @@ struct Ktd2061 {
     using Control = Engine::Groups::InitialByte<0x02, controlValue>;
 
     /// The select block with `module` set to `channels`, for
-    /// `set<Select>(Ktd2061::with(current, Module::B3, channels))`.
+    /// `set<Select>(Ktd2061::with(current, Module::b3, channels))`.
     [[nodiscard]] static constexpr typename Select::Value with(typename Select::Value block,
                                                                Module                 module,
                                                                Channels               channels) {

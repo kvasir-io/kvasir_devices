@@ -62,7 +62,10 @@ struct Mma8451 {
     }
 
     struct Motion {
-        static constexpr auto       period = std::chrono::milliseconds{20};
+        static constexpr auto period = std::chrono::milliseconds{20};
+        /// It converts by itself at 100 Hz: this long without a new frame is a part that lost its mode, and
+        /// it is started again. After a dip of its supply it is in standby (CTRL_REG1 0, MMA8451Q.md:783).
+        static constexpr auto       staleAfter = std::chrono::seconds{5};
         static constexpr std::array steps{
           Engine::Step::read({.reg = 0x00, .count = 7})};   // STATUS, OUT_X_MSB .. OUT_Z_LSB
 

@@ -164,7 +164,7 @@ struct BasicMuxArbiter {
 /// The arbiter under the default policy, which is what a firmware that does not choose names.
 using MuxArbiter = BasicMuxArbiter<>;
 
-/// One place on a switch a client claims: a channel, 0..7, or `Closed` -- every channel shut,
+/// One place on a switch a client claims: a channel, 0..7, or `closed` -- every channel shut,
 /// only the wire in front of the switch. A MuxGate is one of these with its channel fixed in
 /// its type; a scan of the whole bus moves one over every position (BusScan.hpp).
 ///
@@ -326,7 +326,7 @@ private:
 };
 
 /// Where a SwitchGate puts its switch while its part talks: one channel (ChannelPosition, a MuxGate) or closed
-/// (FrontPosition, a MuxFrontGate). `Mask` and `Front` are what the Bus reads off the gate.
+/// (FrontPosition, a MuxFrontGate). `mask` and `front` are what the Bus reads off the gate.
 ///
 /// `Channel` is a template parameter and not a member because `Bus` decides whether two
 /// devices collide by comparing their gate *types* (Bus.hpp): two channels of one switch have
@@ -355,7 +355,7 @@ struct ChannelPosition {
     std::uint8_t channel_{Channel};
 };
 
-/// The switch closed (MuxPort::Closed): no channel open while the part talks.
+/// The switch closed (MuxPort::closed): no channel open while the part talks.
 struct FrontPosition {
     static constexpr bool         front = true;
     static constexpr std::uint8_t mask  = 0;
@@ -412,7 +412,7 @@ template<typename MuxDevice, std::uint8_t Channel, typename Policy = ShareChanne
 using MuxGate = SwitchGate<MuxDevice, ChannelPosition<Channel>, Policy>;
 
 /// A part in front of the switch that must have the wire to itself: a gate that claims the
-/// switch *closed* (MuxPort::Closed), so no channel is open while the part talks, and no part
+/// switch *closed* (MuxPort::closed), so no channel is open while the part talks, and no part
 /// behind the switch sees its traffic.
 ///
 /// A part in front of a switch is otherwise on the wire of whatever channel is open, which

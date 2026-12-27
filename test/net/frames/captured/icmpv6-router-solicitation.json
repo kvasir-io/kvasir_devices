@@ -1,0 +1,13 @@
+[
+  {
+    "name": "icmpv6-router-solicitation-10",
+    "description": "icmpv6-router-solicitation, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "33330000000202000000000286dd6000000000103afffe80000000000000000000fffe000002ff02000000000000000000000000000285007b2a000000000101020000000002",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

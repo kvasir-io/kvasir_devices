@@ -25,7 +25,7 @@
 ///   (digit, segment) its own output line -- `perDigit()` builds the regular case, a board with
 ///   irregular wiring writes the table out -- and a `MultiplexedLayout<N>` shares eight segment
 ///   lines between the digits and selects one digit at a time. A segment that is not on the
-///   glass (no decimal point, say) is `NotWired`. `frame()` and `scanFrame()` turn a row of
+///   glass (no decimal point, say) is `notWired`. `frame()` and `scanFrame()` turn a row of
 ///   glyphs into the level of every output line.
 /// - **Backends** put those levels on the hardware: `I2C::Pca9956bSegments`,
 ///   `I2C::ExpanderSegments` (I2C/Adapters/SegmentBackends.hpp) and `GpioSegments`
@@ -252,7 +252,7 @@ namespace LayoutDetail {
 }   // namespace LayoutDetail
 
 /// One output line of a backend: a PCA9956B channel, an expander pin, an entry of a pin list.
-/// Written as its number, `{2, 3, 5, ...}`; a Line left out of a list is `NotWired`, so the
+/// Written as its number, `{2, 3, 5, ...}`; a Line left out of a list is `notWired`, so the
 /// pattern of a glass without decimal points can stop after g.
 struct Line {
     std::uint8_t index{0xFF};

@@ -82,7 +82,7 @@ namespace Kvasir { namespace SPI {
 
             static constexpr auto refresh = std::chrono::milliseconds{RefreshMs};
 
-            /// The control registers a brown-out resets, rewritten every Refresh.
+            /// The control registers a brown-out resets, rewritten every `refresh`.
             struct Control {
                 using Value                          = std::uint8_t;
                 static constexpr std::size_t bytes   = 3 * frame;

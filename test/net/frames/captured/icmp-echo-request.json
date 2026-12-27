@@ -1,0 +1,26 @@
+[
+  {
+    "name": "icmp-echo-request-3",
+    "description": "icmp-echo-request, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000054445340004001a1acc6336401c63364410800a62f31b600013467746a00000000af74090000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  },
+  {
+    "name": "icmp-echo-request-4",
+    "description": "icmp-echo-request, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500005444a840004001a157c6336401c6336441080076fb31b600023467746a00000000dba70c0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  }
+]

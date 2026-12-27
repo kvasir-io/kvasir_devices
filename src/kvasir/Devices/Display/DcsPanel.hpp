@@ -63,7 +63,7 @@ namespace Kvasir { namespace Display {
         }
 
         /// Named so that a failed check shows both numbers: the commands DcsPanel queues in one
-        /// turn (`Burst`) against what the bus holds at once (`Slots`, its CommandSlots).
+        /// turn (`Burst`) against what the bus holds at once (`Slots`, its commandSlots).
         template<std::size_t Burst, std::size_t Slots>
         inline constexpr bool busHoldsFormatBurst = Burst <= Slots;
     }   // namespace Detail
@@ -116,7 +116,7 @@ namespace Kvasir { namespace Display {
     };
 
     /// Driver for any DCS controller. The module's facts come from `UserConfig`:
-    ///   Width, Height         active area in pixels                       (required)
+    ///   width, height         active area in pixels                       (required)
     ///   columnOffset (0), rowOffset (0)   where the glass sits in controller RAM
     ///   brightness   (0xA0)   initial DBV[7:0], where the chip supports it
     ///   invert       (false)  send INVON during bring-up
@@ -150,9 +150,9 @@ namespace Kvasir { namespace Display {
         static_assert(width > 0 && height > 0);
         static_assert(Config::columnOffset % Chip::windowAlign == 0
                         && width % Chip::windowAlign == 0,
-                      "this controller needs the column start and count aligned (WindowAlign)");
+                      "this controller needs the column start and count aligned (windowAlign)");
         static_assert(Config::rowOffset % Chip::windowAlign == 0 && height % Chip::windowAlign == 0,
-                      "this controller needs the row start and count aligned (WindowAlign)");
+                      "this controller needs the row start and count aligned (windowAlign)");
         static_assert(Config::columnOffset + width <= Chip::maxAddress
                         && Config::rowOffset + height <= Chip::maxAddress,
                       "the window does not fit the controller's address fields");
@@ -175,7 +175,7 @@ namespace Kvasir { namespace Display {
         static constexpr std::size_t formatBurst
           = 3U + (Chip::brightness ? 2U : 0U) + (Config::invert ? 1U : 0U);
 
-        // Checked only when the bus queues its commands (SpiDcsBus: CommandSlots, itself checked
+        // Checked only when the bus queues its commands (SpiDcsBus: commandSlots, itself checked
         // against the SPI master's QueueDepth); a bus that sends each command at once holds any burst.
         static_assert(Detail::busHoldsFormatBurst<formatBurst,
                                                   KVASIR_CONFIG_OR(Bus,

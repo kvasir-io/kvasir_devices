@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp-1900-22",
+    "description": "udp-1900, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7ffffa020000001007080045000099a17400000411e803cb0071e1effffffae674076c008572534d2d534541524348202a20485454502f312e310d0a486f73743a203233392e3235352e3235352e3235303a313930300d0a4d616e3a2022737364703a646973636f766572220d0a4d583a2031300d0a53543a2075726e3a736368656d61732d75706e702d6f72673a6465766963653a61766d6e657875733a310d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-1900-23",
+    "description": "udp-1900, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7ffffa020000001007080045000099a1ee00000411e789cb0071e1effffffae674076c008572534d2d534541524348202a20485454502f312e310d0a486f73743a203233392e3235352e3235352e3235303a313930300d0a4d616e3a2022737364703a646973636f766572220d0a4d583a2031300d0a53543a2075726e3a736368656d61732d75706e702d6f72673a6465766963653a61766d6e657875733a310d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-1900-24",
+    "description": "udp-1900, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7ffffa020000001007080045000099a29500000411e6e2cb0071e1effffffae674076c008572534d2d534541524348202a20485454502f312e310d0a486f73743a203233392e3235352e3235352e3235303a313930300d0a4d616e3a2022737364703a646973636f766572220d0a4d583a2031300d0a53543a2075726e3a736368656d61732d75706e702d6f72673a6465766963653a61766d6e657875733a310d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

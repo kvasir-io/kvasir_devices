@@ -4,7 +4,7 @@
 // here, with this concept's name, instead of deep inside the engine.
 //
 //   using Setup;   mode, dividers, frame size, `hz`, `usPerBitQ10`; equality comparable
-//   static constexpr unsigned Instance;
+//   static constexpr unsigned instance;
 //   static void mask(); static void unmask();    masks every interrupt that may submit(); called for the outermost
 //                  section only (Bus/MaskDepth.hpp), so a policy never enables an interrupt inside a masked section
 //   static void configure(Setup const&);         only with nothing on the wire
@@ -15,7 +15,7 @@
 //   static void reinit();
 //   using Snapshot; static Snapshot snapshot(); static void log(Snapshot const&);
 // and optionally (QueueCore asks for them by `requires`, so they are not part of the concept):
-//   static void poll();                          no completion interrupt: called masked
+//   static void poll();                          no completion interrupt: called masked, by turn() and pollCompletion()
 //   static bool transferPolled(Transfer const&); the transfer by the CPU through the FIFOs, masked, nothing on the
 //                  wire; true once every frame is back, false when they stopped moving (bounded; the core aborts).
 //                  With it the core runs short requests polled inside submit() (QueueCore.hpp, `pollUpTo`)

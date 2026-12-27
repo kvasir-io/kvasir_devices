@@ -14,6 +14,9 @@ jobs:
         runs-on: ubuntu-latest
         container:
             image: archlinux:latest
+            # net_packetdrill: packetdrill locks its memory, the network stack and its thread's stack included
+            # (mlockall), which is more than the 8 MiB a container may lock by default
+            options: --ulimit memlock=-1
         # The two configurations of `just test-all` (test/cmake/KvasirDevicesTest.cmake).
         strategy:
             fail-fast: false
@@ -26,36 +29,134 @@ jobs:
             - name: Set up C++ environment
               run: |
                 pacman -Syu --noconfirm --disable-download-timeout
-                pacman -S --noconfirm --disable-download-timeout git cmake base-devel python ${{ matrix.compiler.cc == 'clang' && 'clang' || '' }}
+                pacman -S --noconfirm --disable-download-timeout git cmake base-devel python ccache ${{ matrix.compiler.cc == 'clang' && 'clang' || '' }}
 
             - name: Checkout repository
               uses: actions/checkout@v7
+
+            # ccache, one cache per compiler: a TU whose files a push did not touch compiles once. Restored and saved
+            # apart, so a red or timed out build keeps what it compiled (the limits are the steps': a step over its
+            # limit fails, a job over its limit is cancelled and saves nothing), and with the attempt in the key, so a
+            # rerun adds to it: a saved key is never written again. Not under act: its container has no node.
+            - name: ccache - restore
+              if: ${{ env.ACT == '' }}
+              uses: actions/cache/restore@v6
+              with:
+                path: .ccache
+                key: ccache-${{ matrix.compiler.cc }}-${{ github.sha }}-${{ github.run_attempt }}
+                restore-keys: ccache-${{ matrix.compiler.cc }}-
+
+            - name: ccache - settings
+              run: |
+                ccache --set-config=cache_dir="$PWD/.ccache"
+                ccache --set-config=max_size=1500M
+                ccache --zero-stats
+
+            # packetdrill for the test net_packetdrill (test/net_live/packetdrill: a TCP peer's scripts against the
+            # network stack): no distribution packages it, so from its source at one commit - seconds, no cache worth
+            # its key.
+            # The scripts need nothing else of the runner: the stack is a shared object packetdrill loads and the clock
+            # is theirs, so there is no TUN device, no network namespace, no privilege and no sysctl.
+            - name: Build packetdrill
+              run: tools/net_packetdrill.sh
 
             # The test tree fetches the Kvasir SDK (master, with only uc_log -> remote_fmt -> string_constant) itself:
             # test/cmake/KvasirDevicesTest.cmake. Release with its assert()s, the way firmware ships: -O3 without
             # -DNDEBUG (clang's ASan+UBSan build adds -g, Kvasir_SDK cmake/kvasir_warnings.cmake).
             - name: Configure CMake
-              run: cmake -S test -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3
+              run: >
+                cmake -S test -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_CXX_FLAGS_RELEASE=-O3
+                -DCMAKE_C_COMPILER_LAUNCHER=ccache
+                -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+                -DKVASIR_NET_PACKETDRILL="$PWD/build/packetdrill/gtests/net/packetdrill/packetdrill"
               env:
                 CC: ${{ matrix.compiler.cc }}
                 CXX: ${{ matrix.compiler.cxx }}
 
+            # A tree configured without the program has no net_packetdrill, and ctest does not miss it: here that is an
+            # error, before the build. A path that names no program fails the test itself.
+            - name: net_packetdrill is among the tests
+              run: ctest --test-dir build -N | grep -w net_packetdrill
+
             - name: Build tests
+              timeout-minutes: 60
               run: cmake --build build -j"$(nproc)"
 
+            - name: ccache - statistics
+              if: ${{ !cancelled() }}
+              run: ccache --show-stats
+
+            - name: ccache - save
+              if: ${{ !cancelled() && env.ACT == '' }}
+              uses: actions/cache/save@v6
+              with:
+                path: .ccache
+                key: ccache-${{ matrix.compiler.cc }}-${{ github.sha }}-${{ github.run_attempt }}
+
             - name: Run tests
+              timeout-minutes: 20
               run: cd build && ctest --output-on-failure -j"$(nproc)"
 
-            # clang-tidy (Kvasir_SDK master's tools/tidy.py and .clang-tidy, .github/actions/tidy) over this tree:
-            # this repository's findings fail, the libraries' are counted as foreign
+    # clang-tidy (Kvasir_SDK master's tools/tidy.py and .clang-tidy, .github/actions/tidy) over the clang configuration
+    # above, in four jobs of a quarter of the units each, beside the builds: a configured Ninja tree is all the runner
+    # needs - what the units include is written when CMake configures, no target has to be built. This repository's
+    # findings fail, the libraries' are counted as foreign.
+    # Every run is a full one (no `mode: changed`): a unit whose files are unchanged comes out of its shard's cache.
+    # `changed` picks the units before it cuts the shard, by include sets an unbuilt tree has only from that cache, so
+    # each job would cut another list, and a changed unit could be in no job's part.
+    tidy:
+        runs-on: ubuntu-latest
+        container:
+            image: archlinux:latest
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3, 4]
+
+        steps:
+            - name: Set up C++ environment
+              run: |
+                pacman -Syu --noconfirm --disable-download-timeout
+                pacman -S --noconfirm --disable-download-timeout git cmake ninja base-devel python clang
+
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Configure CMake
+              run: >
+                cmake -S test -B build -G Ninja -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_CXX_FLAGS_RELEASE=-O3
+              env:
+                CC: clang
+                CXX: clang++
+
             - name: clang-tidy
-              if: matrix.compiler.cc == 'clang' && !matrix.compiler.sanitizer
               uses: kvasir-io/Kvasir_SDK/.github/actions/tidy@master
-              timeout-minutes: 30
+              timeout-minutes: 45
               with:
                 trees: build
-                mode: ${{ github.event_name == 'pull_request' && 'changed' || 'full' }}
+                shard: ${{ matrix.shard }}/4
 
     # the include layering of this repository against Kvasir_SDK tools/layers.toml (any finding fails)
     layers:
         uses: kvasir-io/Kvasir_SDK/.github/workflows/package-layers.yml@master
+
+    # The network stack's region coverage (src/kvasir/Net without drivers/) from its unit tests, against a floor that
+    # only ever goes up (tools/net_coverage.sh, `just net-coverage`): a job of its own, because it rebuilds the net
+    # tests instrumented and would double the time to a red X on the failure people actually hit - a broken test.
+    net-coverage:
+        runs-on: ubuntu-latest
+        container:
+            image: archlinux:latest
+        steps:
+            - name: Set up C++ environment
+              run: |
+                pacman -Syu --noconfirm --disable-download-timeout
+                pacman -S --noconfirm --disable-download-timeout git cmake ninja base-devel python clang llvm
+
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Region coverage of the network stack
+              run: tools/net_coverage.sh --threshold 92 --driver-threshold 69

@@ -1,0 +1,72 @@
+[
+  {
+    "name": "icmp-frag-needed-full-quote",
+    "description": "RFC 1191 fragmentation-needed with a complete quote: 20-byte header plus the full 8 bytes of TCP. The shape a real router sends. Nothing is answered - the report changes send state, it does not reply.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef0001020000000002080045000038000000004001261cc6336401c63364410304089300000578450000280000000040060000c63364415db8d822c35001bb11223344",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "icmp-frag-needed-quote-stops-after-ports",
+    "description": "The quote carries the ports but stops before the sequence number. This is the exact length that satisfies the header+4 check and is refused only by the header+8 one; without that second check the sequence number is read past the end of the frame.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef00010200000000020800450000340000000040012620c6336401c633644103044cf900000578450000280000000040060000c63364415db8d822c35001bb",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "icmp-frag-needed-quote-header-only",
+    "description": "Header quoted, no transport bytes at all. A router truncating this far is either damaged or hostile.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef00010200000000020800450000300000000040012624c6336401c63364410304120500000578450000280000000040060000c63364415db8d822",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "icmp-frag-needed-ihl-below-minimum",
+    "description": "The quoted header claims an IHL of four words, which is shorter than an IPv4 header can be. Obeying it would read the ports out of the middle of the header itself.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef00010200000000020800450000340000000040012620c6336401c6336441030469e70000057844000024000000004006000000000000c35001bb11223344",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "icmp-frag-needed-ihl-with-options",
+    "description": "A quote whose header is six words because the datagram carried IP options. The ports sit four bytes further along than usual, so a parser assuming a fixed 20 bytes silently stops doing path-MTU discovery on any path that adds options.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500003c0000000040012618c6336401c63364410304078f000005784600002c0000000040060000c63364415db8d82200000000c35001bb11223344",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "icmp-frag-needed-quote-is-udp",
+    "description": "A fragmentation-needed report quoting a UDP datagram. The bytes after the header would parse as ports for any protocol; only TCP has a connection to reduce.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef0001020000000002080045000038000000004001261cc6336401c63364410304289200000578450000280000000040110000c63364415db8d822c35001bb1122133a",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "icmp-frag-needed-mtu-zero",
+    "description": "A router reporting no next-hop MTU at all (RFC 792 predates the field). Still information - what we sent was too big - but the value itself must not be believed.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef0001020000000002080045000038000000004001261cc6336401c633644103040e0b00000000450000280000000040060000c63364415db8d822c35001bb11223344",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  }
+]

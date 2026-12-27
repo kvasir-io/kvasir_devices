@@ -79,12 +79,12 @@ namespace As7341Detail {
 /// in a cyclic spectral read.
 ///
 /// The integration time comes from `Timing`, in one of two forms:
-///   IntegrationTime   a duration (50 ms when Timing sets neither form): the smallest ATIME
+///   integrationTime   a duration (50 ms when Timing sets neither form): the smallest ATIME
 ///                     whose ASTEP reaches it, ASTEP rounded to the nearest step
-///   Atime, Astep      the two codes as the datasheet gives them (29 and 599 is its 50 ms)
-///     struct Datasheet { static constexpr unsigned Atime = 29, Astep = 599; };
-///     struct Short     { static constexpr auto IntegrationTime = std::chrono::milliseconds{20}; };
-/// `IntegrationTime` is what the codes come to.
+///   atime, astep      the two codes as the datasheet gives them (29 and 599 is its 50 ms)
+///     struct Datasheet { static constexpr unsigned atime = 29, astep = 599; };
+///     struct Short     { static constexpr auto integrationTime = std::chrono::milliseconds{20}; };
+/// `integrationTime` is what the codes come to.
 ///
 /// Fixed address 0x39 -- which the APDS-9960 also uses, so the two cannot share a bus.
 /// The Sample is raw counts with no lux, so the gain written at run time (GainSetting)

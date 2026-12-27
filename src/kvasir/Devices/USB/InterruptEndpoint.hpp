@@ -20,7 +20,7 @@ namespace Kvasir::USB::Detail {
 /// drops it: what an interrupt endpoint reports is a state, and a stale one is not worth
 /// repeating.
 ///
-/// It has the members handleEndpointRequest() asks of an endpoint (Address, halted, halt(),
+/// It has the members handleEndpointRequest() asks of an endpoint (address, halted, halt(),
 /// clearHalt()), and the owner forwards its callbacks: setup(), bufferDone(), abortDone(),
 /// busReset(), configured().
 template<typename Derived, std::size_t EndpointNumber, std::size_t MaxSize = maxPacketSize>

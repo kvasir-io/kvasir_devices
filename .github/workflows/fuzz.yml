@@ -1,0 +1,64 @@
+name: Fuzz
+
+# The network stack's fuzz targets (test/net_fuzz), fuzzed - the CI job only replays the inputs that are kept. Every
+# night five minutes a target on a corpus that is carried from run to run; by hand for as long as is asked for
+# (30 s a target when nothing is). The targets: the sources fuzz_*.cpp, and the shapes test/net_fuzz/CMakeLists.txt
+# builds of one (fuzz_tcp_board, fuzz_tcp_dsack, fuzz_tcp_frto: fuzz_tcp at a device's sizing, plain, with D-SACK,
+# with F-RTO; fuzz_tcp_ring, fuzz_tcp_ring_of_four, fuzz_tcp_arena: beside other connections that receive, on a shared
+# receive ring and on a contended arena; fuzz_tcp_service: there, their port of the service class; fuzz_tcp_staging,
+# fuzz_tcp_queue: behind a driver's staging ring) - twenty-seven, two hours and a quarter a night. A
+# target that finds something fails the run, and what it found is the run's artifact: the reproducer goes into
+# test/net_fuzz/regressions/ with its fix (README.md there).
+on:
+    workflow_dispatch:
+        inputs:
+            seconds:
+                description: seconds a target
+                default: "30"
+    schedule:
+        - cron: '0 3 * * *'
+
+jobs:
+    fuzz:
+        runs-on: ubuntu-latest
+        container:
+            image: archlinux:latest
+        timeout-minutes: 180
+        steps:
+            - name: Set up C++ environment
+              run: |
+                pacman -Syu --noconfirm --disable-download-timeout
+                pacman -S --noconfirm --disable-download-timeout git cmake ninja base-devel python clang llvm
+
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            # The working corpus of the runs before: what a night found is where the next one starts. Restore and
+            # save apart - a run that found something fails, and its corpus is the one most worth keeping.
+            - name: Corpus of the runs before
+              if: ${{ env.ACT == '' }}
+              uses: actions/cache/restore@v6
+              with:
+                path: test/net_fuzz/corpus
+                key: net-fuzz-corpus-${{ github.run_id }}
+                restore-keys: net-fuzz-corpus-
+
+            - name: Fuzz every target
+              run: >
+                tools/net_fuzz.sh --build build
+                --seconds ${{ github.event_name == 'schedule' && '300' || inputs.seconds || '30' }}
+                --summary "$GITHUB_STEP_SUMMARY"
+
+            - name: Keep the corpus
+              if: ${{ !cancelled() && env.ACT == '' }}
+              uses: actions/cache/save@v6
+              with:
+                path: test/net_fuzz/corpus
+                key: net-fuzz-corpus-${{ github.run_id }}
+
+            - name: What a target found
+              if: ${{ failure() && env.ACT == '' }}
+              uses: actions/upload-artifact@v7
+              with:
+                name: net-fuzz-crashes
+                path: test/net_fuzz/crashes/

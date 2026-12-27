@@ -5,13 +5,13 @@
 //
 // An SPI chip description is written like an I2C one, plus:
 //
-//     static constexpr Kvasir::Hal::ClockMode Mode     = Kvasir::Hal::ClockMode::mode3;
-//     static constexpr Kvasir::Units::Hertz   MaxClock = Kvasir::Units::hertz(5'000'000);
+//     static constexpr Kvasir::Hal::ClockMode mode     = Kvasir::Hal::ClockMode::mode3;
+//     static constexpr Kvasir::Units::Hertz   maxClock = Kvasir::Units::hertz(5'000'000);
 //     static constexpr std::uint8_t readCommand(std::uint8_t reg)  { return reg | 0x80; }  // optional
 //     static constexpr std::uint8_t writeCommand(std::uint8_t reg) { return reg & 0x7F; }  // optional
-//     static constexpr std::size_t  DummyBytes = 0;   // clocks between command and read data, optional
+//     static constexpr std::size_t  dummyBytes = 0;   // clocks between command and read data, optional
 //
-// There is no NAK: a part is there when its Identity matches (or setup() accepts a read-back).
+// There is no NAK: a part is there when its identity matches (or setup() accepts a read-back).
 // Log lines name the device "at 0x15": for SPI that is its chip-select GPIO.
 #include "../BusTypes.hpp"
 #include "../Engine/EngineFeatures.hpp"

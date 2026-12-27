@@ -1,0 +1,14 @@
+[
+  {
+    "name": "udp-dns-51",
+    "description": "udp-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500007a64fc4000401180cdc6336401c63364410035c4940066552177338180000100040000000004706f6f6c036e7470036f72670000010001c00c00010001000000270004d484611ac00c00010001000000270004904c3b6ac00c00010001000000270004d95b2c11c00c000100010000002700045099c3bf",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

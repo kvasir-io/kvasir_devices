@@ -19,8 +19,8 @@ namespace AddressDetail {
 /// 8-bit form (0x90 for 0x48) or an address in the two reserved blocks is a compile error, and a
 /// register or a channel number cannot turn into an address at run time:
 ///
-///     static constexpr Address7 Address = 0x48;
-///     static constexpr std::array<Address7, 2> Addresses{0x48, 0x49};
+///     static constexpr Address7 address = 0x48;
+///     static constexpr std::array<Address7, 2> addresses{0x48, 0x49};
 ///     template<Address7 Addr> struct Part;        // Part<0x20>
 ///
 /// A part that really sits in a reserved block says so with `Address7::reserved(0x78)`. It reads
@@ -29,7 +29,7 @@ struct Address7 {
     std::uint8_t value;
 
     template<std::integral T>
-    consteval Address7(T address)   // implicit: `Address = 0x48`
+    consteval Address7(T address)   // implicit: `address = 0x48`
       : value{static_cast<std::uint8_t>(address)} {
         if(std::cmp_less(address, 0) || std::cmp_greater(address, 0x7F)) {
             AddressDetail::i2cAddressAbove0x7FIsAn8BitAddressUseThe7BitOne();

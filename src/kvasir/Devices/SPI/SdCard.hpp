@@ -4,12 +4,20 @@
 // (Client.hpp) that turn() takes.
 //
 // Facts from the SD Physical Layer Simplified Specification 9.10 ("SD spec", cited as
-// section:line). It leaves out the SPI timing values (7.5), so NCR is our own `ResponseBytes`.
+// section:line). It leaves out the SPI timing values (7.5), so NCR is our own `responseBytes`.
 //
 // A command and its data are one CS-low sequence of held requests. A main-loop pause longer than
 // the master's holdTimeout between two of them cuts it: the card is parked for retryAfter and
 // brought up again. A card that keeps failing waits twice as long before each next bring-up (up to
 // ten minutes, or retryAfter if that is longer); one that comes up starts over at retryAfter.
+//
+// The bring-up switches the card's CRC check on (CMD59; it starts off, 7.2.2:11912-11916): a bit that turns over on
+// MOSI, in an address or in a block, is then crcError instead of a wrong block stored or read, and the operation can be
+// started again. The check does not cover the CMD59 that switches it on, so it is sent twice. A card that refuses it is
+// used without the check (crcChecked(), and a log line).
+//
+// A write asks for its result with CMD13 (7.2.4:11972): some errors are only found while the card programs. A refused
+// operation asks too: the card keeps the cause until it is read (7.3.4), and would report it for the next write.
 //
 // A pulled card is only seen reliably with a pull-up on MISO (RP2350 pads reset pulled DOWN):
 // with MISO low every command reads R1 0x00 and every data phase an error token, hence
@@ -21,6 +29,8 @@
 #include "Client.hpp"
 #include "QueueCore.hpp"
 #include "kvasir/Hal/Spi.hpp"
+#include "kvasir/Log/LogLimited.hpp"
+#include "kvasir/Log/RateLimiter.hpp"
 #include "kvasir/Port/Hooks.hpp"
 #include "kvasir/Runtime/CrcImageEngine.hpp"   // ImageEngine and the software engines (Util/Crc.hpp)
 #include "kvasir/Util/Backoff.hpp"
@@ -52,6 +62,8 @@ namespace Kvasir { namespace SPI {
         static constexpr std::chrono::milliseconds retryAfter{1000};
         /// Rejections in a row after which the card counts as lost; one is a bad block.
         static constexpr std::uint8_t rejectedLost = 8;
+        /// CRC errors in a row after which it does; one is a disturbed transfer.
+        static constexpr std::uint8_t crcErrorsLost = 8;
     };
 
     enum class SdResult : std::uint8_t {
@@ -59,8 +71,8 @@ namespace Kvasir { namespace SPI {
         busy,
         notReady,
         timeout,
-        crcError,
-        rejected,   ///< R1 with an error bit, a data error token, or a write not accepted
+        crcError,   ///< a disturbed transfer, whichever side saw it: start it again
+        rejected,   ///< R1 or R2 with an error bit, a data error token, or a write not accepted
         busFault,
     };
 
@@ -72,6 +84,8 @@ namespace Kvasir { namespace SPI {
         using ConstBlock                           = std::span<std::byte const, blockBytes>;
         static constexpr std::uint8_t rejectedLost = static_cast<std::uint8_t>(
           KVASIR_CONFIG_OR(Config, rejectedLost, SdCardDefaults::rejectedLost));
+        static constexpr std::uint8_t crcErrorsLost = static_cast<std::uint8_t>(
+          KVASIR_CONFIG_OR(Config, crcErrorsLost, SdCardDefaults::crcErrorsLost));
 
         SdCard() { Select::release(); }
 
@@ -114,6 +128,9 @@ namespace Kvasir { namespace SPI {
 
         [[nodiscard]] bool highCapacity() const { return ccs_; }
 
+        /// Whether the card checks the CRC of what it receives. false: it refused CMD59.
+        [[nodiscard]] bool crcChecked() const { return crcChecked_; }
+
         [[nodiscard]] std::uint32_t blocks() const { return blocks_; }
 
         [[nodiscard]] std::uint32_t ocr() const { return ocr_; }
@@ -128,6 +145,7 @@ namespace Kvasir { namespace SPI {
 
         [[nodiscard]] std::uint32_t bringUps() const { return bringUps_; }
 
+        /// CRC errors the driver saw in what it read, and those the card reported.
         [[nodiscard]] std::uint32_t crcErrors() const { return crcErrors_; }
 
         [[nodiscard]] std::uint32_t errors() const { return errors_; }
@@ -151,6 +169,8 @@ namespace Kvasir { namespace SPI {
         enum class After : std::uint8_t {
             goIdle,       // CMD0
             ifCond,       // CMD8
+            crcOn,        // CMD59, which nothing covers yet
+            crcCovered,   // CMD59 again, covered by the first
             appCmd,       // CMD55 before ACMD41
             opCond,       // ACMD41
             readOcr,      // CMD58
@@ -158,6 +178,7 @@ namespace Kvasir { namespace SPI {
             cidRead,      // CMD10, then its data block
             readToken,    // CMD17, then its data block
             writeBlock,   // CMD24, then the block goes out
+            status,   // CMD13, once the card has programmed the block, or for the cause of a refusal
         };
         enum class Step : std::uint8_t {
             command,
@@ -169,7 +190,12 @@ namespace Kvasir { namespace SPI {
             dataResponse,
             busy,
             gap,
+            statusGap,   // the gap between an operation and its CMD13
         };
+
+        // R1 (7.3.2.1, figure 7-9)
+        static constexpr std::uint8_t r1IllegalCommand = 0x04;
+        static constexpr std::uint8_t r1CrcError       = 0x08;
 
         static constexpr std::size_t responseBytes = 16;   // NCR bound, see the file comment
 
@@ -205,7 +231,10 @@ namespace Kvasir { namespace SPI {
         bool                         ccs_{};
         bool                         v2_{};
         bool                         ocrBusy_{};
+        bool                         crcChecked_{};
+        bool                         refused_{};
         std::uint8_t                 rejectedInRow_{};
+        std::uint8_t                 crcErrorsInRow_{};
         std::uint8_t                 cmd_{};
         std::uint8_t                 r1_{};
         std::uint8_t                 polls_{};
@@ -333,9 +362,9 @@ namespace Kvasir { namespace SPI {
         }
 
         /// CS up, then eight clocks so the card lets go of MISO.
-        void endSequence_() {
+        void endSequence_(Step gap = Step::gap) {
             Spi::releaseHold(csLines);
-            step_ = Step::gap;
+            step_ = gap;
             clocks_.fill(std::byte{0xFF});
             submit_(typename Spi::Request{.setup = setup_(),
                                           .lines = Lines{},
@@ -344,10 +373,11 @@ namespace Kvasir { namespace SPI {
 
         void start_() {
             // At least 74 clocks with CS high (SD spec 6.4.1:11514).
-            phase_ = Phase::clocks;
-            link_  = Link::starting;
-            ccs_   = false;
-            v2_    = false;
+            phase_      = Phase::clocks;
+            link_       = Link::starting;
+            ccs_        = false;
+            v2_         = false;
+            crcChecked_ = false;
             clocks_.fill(std::byte{0xFF});
             step_ = Step::gap;
             submit_(
@@ -360,9 +390,6 @@ namespace Kvasir { namespace SPI {
             if(op_ != Op::none) {
                 opDone_ = r;
                 op_     = Op::none;
-                if(r == SdResult::crcError) {
-                    return;   // the card answered: a disturbed transfer, not a lost card
-                }
                 if(r == SdResult::rejected) {
                     if(rejectedInRow_ != 0xFF) { ++rejectedInRow_; }
                     if(rejectedInRow_ < rejectedLost) { return; }
@@ -379,9 +406,34 @@ namespace Kvasir { namespace SPI {
 
         /// Reported once the sequence and its clocks are over, so the next one can start at once.
         void finishOp_(SdResult r) {
-            if(r == SdResult::ok) { rejectedInRow_ = 0; }
+            if(r == SdResult::ok) { rejectedInRow_ = crcErrorsInRow_ = 0; }
             result_ = r;
             endSequence_();
+        }
+
+        /// A CRC error, seen by the card or by the driver. In an operation it is a disturbed transfer and no lost card,
+        /// unless crcErrorsLost of them come in a row.
+        void disturbed_(typename Clock::time_point now) {
+            ++crcErrors_;
+            if(op_ == Op::none) {
+                KVASIR_LOG_LIMITED(log_.allow(crcErrorKey, now),
+                                   UC_LOG_W,
+                                   "sd card: a CRC error in the bring-up (CMD{})",
+                                   cmd_);
+                endAndFault_(SdResult::crcError);
+                return;
+            }
+            if(crcErrorsInRow_ != 0xFF) { ++crcErrorsInRow_; }
+            KVASIR_LOG_LIMITED(log_.allow(crcErrorKey, now),
+                               UC_LOG_W,
+                               "sd card: a CRC error with block {}, {} in a row",
+                               opLba_,
+                               crcErrorsInRow_);
+            if(crcErrorsInRow_ < crcErrorsLost) {
+                finishOp_(SdResult::crcError);
+            } else {
+                endAndFault_(SdResult::crcError);
+            }
         }
 
         SdResult result_{};
@@ -405,6 +457,7 @@ namespace Kvasir { namespace SPI {
                     op_     = Op::none;
                 }
                 return;
+            case Step::statusGap: command_(13, 0, 1, After::status); return;
             case Step::command:
                 step_ = Step::r1;
                 receive_(one_);
@@ -469,11 +522,16 @@ namespace Kvasir { namespace SPI {
                 if(after_ == After::writeBlock) {
                     // xxx0sss1: 010 accepted, 101 CRC error, 110 write error (7.3.3.1)
                     auto const b = std::to_integer<std::uint8_t>(one_[0]) & 0x1FU;
-                    if(b != 0x05U) {
+                    if(b == 0x0BU) {
+                        disturbed_(now);
+                        return;
+                    }
+                    if(b != 0x05U && b != 0x0DU) {
                         endAndFault_(SdResult::rejected);
                         return;
                     }
-                    step_ = Step::busy;
+                    refused_ = b == 0x0DU;
+                    step_    = Step::busy;
                     deadline_
                       = now
                       + Kvasir::asDuration(
@@ -493,25 +551,23 @@ namespace Kvasir { namespace SPI {
                     receive_(one_);
                     return;
                 }
-                finishOp_(SdResult::ok);
+                endSequence_(Step::statusGap);
                 return;
             }
         }
 
-        void blockIn_(typename Clock::time_point) {
+        void blockIn_(typename Clock::time_point now) {
             auto const got = Bytes{crc_}.be16(0);
             if(after_ == After::readToken) {
                 if(crc16(std::span<std::byte const>{data_, blockBytes}) != got) {
-                    ++crcErrors_;
-                    finishOp_(SdResult::crcError);
+                    disturbed_(now);
                 } else {
                     finishOp_(SdResult::ok);
                 }
                 return;
             }
             if(crc16(std::span{small_}.first(16)) != got) {
-                ++crcErrors_;
-                endAndFault_(SdResult::crcError);
+                disturbed_(now);
                 return;
             }
             if(after_ == After::csd) {
@@ -551,6 +607,11 @@ namespace Kvasir { namespace SPI {
 
         void afterResponse_(typename Clock::time_point now) {
             auto const extra = [this] { return Bytes{extra_}.be32(0); };
+            // CMD8 answers so whatever CMD59 says (table 7-5); an illegal command is judged below.
+            if((r1_ & (r1CrcError | r1IllegalCommand)) == r1CrcError) {
+                disturbed_(now);
+                return;
+            }
             switch(after_) {
             case After::goIdle:
                 // R1 0x01: in idle state, in SPI mode (7.2.1)
@@ -560,14 +621,22 @@ namespace Kvasir { namespace SPI {
                 }
                 break;
             case After::ifCond:
-                if((r1_ & 0x04U) != 0) {
-                    v2_ = false;   // illegal command: a version 1.x card (figure 7-2)
+                if((r1_ & r1IllegalCommand) != 0) {
+                    v2_ = false;   // a version 1.x card (figure 7-2)
                 } else if((extra() & 0xFFFU) == 0x1AAU) {
                     v2_ = true;   // VHS 2.7-3.6 V accepted, check pattern echoed (7.3.2.6)
                     r7_ = extra();
                 } else {
                     endAndFault_(SdResult::rejected);   // "unusable card"
                     return;
+                }
+                break;
+            case After::crcOn: break;   // the second answer counts
+            case After::crcCovered:
+                crcChecked_ = (r1_ & 0x7EU) == 0;
+                if(!crcChecked_) {
+                    UC_LOG_W("sd card: no CRC check of what it receives (CMD59 answered {:#04x})",
+                             r1_);
                 }
                 break;
             case After::appCmd: break;
@@ -589,7 +658,11 @@ namespace Kvasir { namespace SPI {
             case After::cidRead:
             case After::readToken:
                 if(r1_ != 0) {
-                    endAndFault_(SdResult::rejected);
+                    if(op_ != Op::none) {
+                        askWhyRefused_();
+                    } else {
+                        endAndFault_(SdResult::rejected);
+                    }
                     return;
                 }
                 step_     = Step::token;
@@ -598,9 +671,23 @@ namespace Kvasir { namespace SPI {
                               KVASIR_CONFIG_OR(Config, readTimeout, SdCardDefaults::readTimeout));
                 receive_(one_);
                 return;
+            case After::status:
+                // R2: R1, then the errors of the operation (7.3.2.3, figure 7-10)
+                if(refused_ || r1_ != 0 || extra_[0] != std::byte{0}) {
+                    KVASIR_LOG_LIMITED(log_.allow(rejectedKey, now),
+                                       UC_LOG_W,
+                                       "sd card: block {} rejected, status {:#04x} {:#04x}",
+                                       opLba_,
+                                       r1_,
+                                       std::to_integer<unsigned>(extra_[0]));
+                    endAndFault_(SdResult::rejected);
+                    return;
+                }
+                finishOp_(SdResult::ok);
+                return;
             case After::writeBlock:
                 if(r1_ != 0) {
-                    endAndFault_(SdResult::rejected);
+                    askWhyRefused_();
                     return;
                 }
                 // start token, block, CRC16: one held request each
@@ -614,8 +701,17 @@ namespace Kvasir { namespace SPI {
             endSequence_();
         }
 
-        std::uint16_t writeCrc_{};
-        std::uint8_t  sendParts_{};
+        /// The command of an operation came back with an error in R1: rejected, and CMD13 says why.
+        void askWhyRefused_() {
+            refused_ = true;
+            endSequence_(Step::statusGap);
+        }
+
+        std::uint16_t                               writeCrc_{};
+        std::uint8_t                                sendParts_{};
+        static constexpr std::uint32_t              rejectedKey = rateLimitKey(13);
+        static constexpr std::uint32_t              crcErrorKey = rateLimitKey(59);
+        [[no_unique_address]] LogRateLimiter<Clock> log_{};
 
         void sendNextPart_() {
             switch(sendParts_++) {
@@ -628,8 +724,10 @@ namespace Kvasir { namespace SPI {
         void nextBringUpCommand_(typename Clock::time_point now) {
             switch(after_) {
             case After::goIdle: command_(8, 0x1AAU, 4, After::ifCond); return;
-            case After::ifCond: command_(55, 0, 0, After::appCmd); return;
-            case After::appCmd: command_(41, v2_ ? (1U << 30U) : 0U, 0, After::opCond); return;
+            case After::ifCond: command_(59, 1, 0, After::crcOn); return;   // before ACMD41 (7.2.2)
+            case After::crcOn:  command_(59, 1, 0, After::crcCovered); return;
+            case After::crcCovered: command_(55, 0, 0, After::appCmd); return;
+            case After::appCmd:     command_(41, v2_ ? (1U << 30U) : 0U, 0, After::opCond); return;
             case After::opCond:
                 if((r1_ & 0x01U) != 0) {   // still idle: ACMD41 again (7.2.1)
                     if(now > initDeadline_) {
@@ -660,7 +758,7 @@ namespace Kvasir { namespace SPI {
         void up_() {
             phase_         = Phase::ready;
             link_          = Link::answering;
-            rejectedInRow_ = 0;
+            rejectedInRow_ = crcErrorsInRow_ = 0;
             retry_.succeeded();
             ++bringUps_;
             // CID (5.2): MID [127:120], OID [119:104], PNM [103:64], PSN [55:24]

@@ -19,7 +19,7 @@ namespace Kvasir::I2C::Chips {
 ///
 /// `ChunkBytes` is the most one transaction moves, and both groups are variable length:
 /// `request<Block>({address, length})` reads that many bytes, `set<Store>({address, data,
-/// length})` writes them. Both are clamped to `Capacity`: a read past the end is shortened
+/// length})` writes them. Both are clamped to `capacity`: a read past the end is shortened
 /// (an address at or past it reads the last byte), a write past the end is trimmed to what
 /// fits and one entirely past it sends the address alone -- `Block::fits()` and
 /// `Store::fits()` say how much would go, for an application that wants to check first.

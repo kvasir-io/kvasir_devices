@@ -45,10 +45,10 @@ namespace Apds9960Detail {
 /// AVALID flag are enough to sequence a one-shot read if that is wanted.
 ///
 /// `Gain` is AGAIN, 1x, 4x, 16x or 64x. `Timing::integrationTime` (27.8 ms when left out) is
-/// set as the nearest whole number of 2.78 ms ATIME cycles, 1..256; `IntegrationTime` is what
+/// set as the nearest whole number of 2.78 ms ATIME cycles, 1..256; `integrationTime` is what
 /// that comes to. The Sample carries the status with its validity bits, and no lux, so a gain
 /// written at run time (Gains) needs no scale here.
-///     struct Slow { static constexpr auto IntegrationTime = std::chrono::milliseconds{100}; };
+///     struct Slow { static constexpr auto integrationTime = std::chrono::milliseconds{100}; };
 ///     using Light = Chips::Apds9960<Apds9960Detail::Gain::x4, Slow>;   // 36 cycles, 100.08 ms
 template<Apds9960Detail::Gain Gain = Apds9960Detail::Gain::x4,
          typename Timing           = Engine::DefaultTiming>

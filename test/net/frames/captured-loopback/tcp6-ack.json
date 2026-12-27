@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-tcp6-ack-35",
+    "description": "tcp6-ack, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6007938c0020064000000000000000000000000000000001000000000000000000000000000000019ca846a1e41f72ee9f7497ea80100040002800000101080a64c6d519c238cbc8",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp6-ack-36",
+    "description": "tcp6-ack, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd600bcc6d00200640000000000000000000000000000000010000000000000000000000000000000146a19ca89f7497eae41f733f80100040002800000101080ac238cbc864c6d519",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp6-ack-37",
+    "description": "tcp6-ack, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6007938c0020064000000000000000000000000000000001000000000000000000000000000000019ca846a1e41f733f9f7498a480100040002800000101080a64c6d51cc238cbcb",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

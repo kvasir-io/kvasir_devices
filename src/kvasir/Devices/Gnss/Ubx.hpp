@@ -19,7 +19,7 @@
 ///
 ///     Kvasir::Gnss::Ubx<> ubx{};
 ///     auto const onFrame = [&](Kvasir::Gnss::UbxMessage const& m) {
-///         if(m.is(Kvasir::Gnss::Ublox::NavPvtClass, Kvasir::Gnss::Ublox::NavPvtId)) {
+///         if(m.is(Kvasir::Gnss::Ublox::navPvtClass, Kvasir::Gnss::Ublox::navPvtId)) {
 ///             auto const pvt = Kvasir::Gnss::Ublox::decodeNavPvt(m.payload);
 ///         }
 ///     };
@@ -435,7 +435,7 @@ namespace Ublox {
     /// DDC, 1 and 2 the UARTs, 3 USB, 4 SPI: "Port Number assignment"). 16 bytes. The same
     /// setting as cfgMsg() for the port named, and another frame on the wire -- which is the
     /// point where a byte of the short one is a neighbour's address (chips/SamM8q.hpp,
-    /// `MessageRatePerPort`).
+    /// `messageRatePerPort`).
     [[nodiscard]] constexpr std::array<std::uint8_t,
                                        16>
     cfgMsgPorts(std::uint8_t  cls,

@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-eth-802.3-llc-3",
+    "description": "eth-802.3-llc, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "0180c20000000200000010040027424203000002023e800002000000100600004e20900002000000100580020100140002000f00003d363338323837",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-eth-802.3-llc-4",
+    "description": "eth-802.3-llc, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "0180c20000000200000010040027424203000002023e800002000000100600004e20900002000000100580020100140002000f0000432d382c20372e",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-eth-802.3-llc-5",
+    "description": "eth-802.3-llc, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "0180c20000000200000010040027424203000002023e800002000000100600004e20900002000000100580020100140002000f000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

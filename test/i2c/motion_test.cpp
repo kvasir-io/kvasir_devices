@@ -27,8 +27,31 @@ using namespace Kvasir::I2C;
 
 namespace {
 
+/// The part goes on acknowledging and has no new frame any more, as after a dip of its supply: its data-ready
+/// flag, register @p status of @p m, stays at @p quiet. For the five seconds every motion sensor states
+/// (`staleAfter`) the last sample stands, then the device is not valid and the part is brought up again, once.
+/// With the flag back it is valid by itself.
+template<typename D>
+void goesQuiet(D&                d,
+               RegisterModel<1>& m,
+               std::uint32_t     status,
+               std::uint8_t      quiet = 0x00) {
+    auto const ready    = static_cast<std::uint8_t>(m.word(status));
+    auto const bringUps = d.bringUps();
+    check(d.valid(), "valid while it has new frames");
+    m.set(status, {quiet});
+    runFor(d, 4500ms);
+    check(d.valid(), "no new frame: the last sample stands for its limit");
+    check(runUntil(d, [&] { return !d.valid(); }, 1s), "and not for ever");
+    runFor(d, 2s);
+    check(d.bringUps() == bringUps + 1, "it was brought up again, once");
+    check(!d.valid(), "and that alone does not make it valid");
+    m.set(status, {ready});
+    check(runUntil(d, [&] { return d.valid(); }, 1s), "with a new frame it is");
+}
+
 void mpu6050() {
-    I2cCase const    testcase{"MPU6050"};
+    I2cCase          testcase{"MPU6050"};
     RegisterModel<1> m{0x68};
     m.set(0x75, {0x68});
     m.set(0x3A, {0x01});   // INT_STATUS: DATA_RDY_INT
@@ -118,6 +141,18 @@ void mpu6050() {
     auto const n = d.samples();
     runFor(d, 1s);
     checkEq(d.samples() - n, 50U, "50 samples a second");
+
+    testcase.step("MPU6050: a dip of its supply puts it to sleep, and it is woken again");
+    // back at its power-up values: SLEEP set, no DATA_RDY_INT until PWR_MGMT_1 is written
+    m.set(0x3A, {0x00});
+    m.set(0x6B, {0x40});
+    m.onWrite = [&](std::uint32_t reg, std::array<std::uint8_t, 1> const& value) {
+        if(reg == 0x6B && (value[0] & 0x40U) == 0) { m.set(0x3A, {0x01}); }
+    };
+    check(runUntil(d, [&] { return !d.valid(); }, 6s), "the last sample does not stand for ever");
+    check(runUntil(d, [&] { return d.valid(); }, 1s), "started again, it measures again");
+    checkEq(d.bringUps(), 2U, "one bring-up was enough");
+    checkEq(m.word(0x6B), 0x01U, "awake, on the gyroscope's clock");
 }
 
 void lsm303agr() {
@@ -171,6 +206,12 @@ void lsm303agr() {
         return isOk(got) && equal(got.value.x, 1003520) && equal(got.value.y, -1003520)
             && equal(got.value.z, 0) && equal(got.value.temperature, 43203);
     }());
+    goesQuiet(l3, la, 0x27);
+    // at 1 Hz five seconds would be five frames: ten sample periods at least
+    static_assert(Chips::Lsm303agrAccel<Chips::Lsm303agrDetail::AccelRange::g2,
+                                        Chips::Lsm303agrDetail::AccelOdr::hz1>::Motion::staleAfter
+                    == 10s
+                  && Chips::Lsm303agrAccel<>::Motion::staleAfter == 5s);
 
     fresh();
     RegisterModel<1> lm3{0x1E};
@@ -208,6 +249,7 @@ void lsm303agr() {
         return isOk(got) && equal(got.value.x, 150000) && equal(got.value.y, 0)
             && equal(got.value.z, 0);
     }());
+    goesQuiet(l3m, lm3, 0x67);
 }
 
 void iis2dulpx() {
@@ -313,6 +355,7 @@ void iis2dulpx() {
         }
         check(burst, "one eight-byte burst covers 0x28..0x2F");
     }
+    goesQuiet(iu, iis, 0x25);
 }
 
 void lsm9ds1() {
@@ -365,6 +408,7 @@ void lsm9ds1() {
         return isOk(got) && equal(got.value.accel[2], 999424) && equal(got.value.gyro[0], 7008)
             && equal(got.value.temperature, 41000);
     }());
+    goesQuiet(l9, ag, 0x17);
 
     fresh();
     RegisterModel<1> mg{0x1E};
@@ -395,6 +439,7 @@ void lsm9ds1() {
           = Chips::Lsm9ds1Mag<>::Field::decode(Kvasir::Bytes{f}, Chips::Lsm9ds1Mag<>::State{});
         return isOk(got) && equal(got.value.x, 59801) && equal(got.value.y, 0);
     }());
+    goesQuiet(lm, mg, 0x27);
 }
 
 void bma456() {
@@ -448,6 +493,7 @@ void bma456() {
     checkEq(Chips::Bma456<Chips::Bma456Detail::Range::g16>::countsPerG,
             std::uint16_t{2048},
             "2048 LSB/g at +-16 g");
+    goesQuiet(bb, bm, 0x03, 0x10);   // cmd_rdy alone
 }
 
 void motion() {
@@ -474,6 +520,7 @@ void motion() {
         auto const f = frame(0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07);
         return isUnchanged(Chips::Lis3dh::Motion::decode(Kvasir::Bytes{f}, Chips::Lis3dh::State{}));
     }());
+    goesQuiet(a, m, 0x27);
 
     testcase.next("LSM6DS3");
     RegisterModel<1> g{0x6A};
@@ -521,6 +568,7 @@ void motion() {
         f[14]         = std::byte{0x02};   // GDA
         return isUnchanged(no) && isOk(Chips::Lsm6ds3::Motion::decode(Kvasir::Bytes{f}, st));
     }());
+    goesQuiet(l, g, 0x1E);
 
     testcase.next("LSM6DS3 at +-16 g and 2000 dps");
     RegisterModel<1> g16{0x6A};
@@ -577,6 +625,7 @@ void motion() {
         auto const got = Chips::Adxl345::Motion::decode(Kvasir::Bytes{f}, {});
         return isOk(got) && equal(got.value.x, 0) && equal(got.value.z, 1000000);
     }());
+    goesQuiet(d, x, 0x30);
 
     testcase.next("HMC5883L");
     RegisterModel<1> h{0x1E};
@@ -656,6 +705,19 @@ void mma8451() {
         return isOk(got) && equal(got.value.raw[2], 4096) && equal(got.value.raw[0], -2048)
             && equal(got.value.z, 1000000) && equal(got.value.x, -500000) && equal(got.value.y, 0);
     }());
+    goesQuiet(d, m, 0x00);
+}
+
+/// Its bring-up and its decode are in panel_test, with the board's other parts.
+void qmi8658() {
+    I2cCase const    testcase{"QMI8658: no new frame any more"};
+    RegisterModel<1> m{0x6A};
+    m.set(0x00, {0x05});   // WHO_AM_I
+    m.set(0x2E, {0x03});   // STATUS0: accelerometer and gyroscope data available
+    FakeBus::respond = std::ref(m);
+    Dev<Chips::Qmi8658<>> d{};
+    check(runUntil(d, [&] { return d.valid(); }, 500ms), "first sample");
+    goesQuiet(d, m, 0x2E);
 }
 
 // -- TMAG5273 ------------------------------------------------------------------------------------
@@ -821,5 +883,6 @@ int main() {
     bma456();
     motion();
     mma8451();
+    qmi8658();
     return finish();
 }

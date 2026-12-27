@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-tcp6-syn-45",
+    "description": "tcp6-syn, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6007938c0028064000000000000000000000000000000001000000000000000000000000000000019ca846a1e41f72ed00000000a002ffc4003000000204ffc40402080a64c6d519000000000103030a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp6-syn-46",
+    "description": "tcp6-syn, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6005a1c60028064000000000000000000000000000000001000000000000000000000000000000019cb046a1f98c95b600000000a002ffc4003000000204ffc40402080a988af355000000000103030a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp6-syn-47",
+    "description": "tcp6-syn, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6008f8a9002806400000000000000000000000000000000100000000000000000000000000000001adfa46b37646762a00000000a002ffc4003000000204ffc40402080a3751141d000000000103030a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

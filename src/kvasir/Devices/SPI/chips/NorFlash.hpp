@@ -51,10 +51,10 @@ struct NorFlashDefaults {
 /// erases or programs, up to the operation's timeout.
 ///
 ///   flash.readJedec();   ... flash.takeDone() -> flash.jedec()
-///   flash.read(addr, span)            up to PageSize bytes
+///   flash.read(addr, span)            up to pageSize bytes
 ///   flash.eraseSector(addr)           addr on a 4 KB boundary
 ///   flash.eraseChip()
-///   flash.program(addr, span)         up to PageSize bytes, not crossing a page
+///   flash.program(addr, span)         up to pageSize bytes, not crossing a page
 ///   flash.unlockAll()                 Global Block/Sector Unlock (0x98)
 ///
 /// readJedec() is the bring-up: it first releases the part from deep power-down (earlier
@@ -62,7 +62,7 @@ struct NorFlashDefaults {
 /// and resets it (8.2.37: any operation still running is abandoned, 30 us), then reads the
 /// id. A busy part ignores every instruction but Read Status (W25Q128JV 7.1.1), so an
 /// operation after one that failed or timed out, and the first one after readJedec(), waits
-/// for BUSY to clear before it starts, up to ChipEraseTimeout; one that finds it still busy
+/// for BUSY to clear before it starts, up to chipEraseTimeout; one that finds it still busy
 /// then ends timedOut. Program and erase instructions are ignored for tPUW (5 ms) after
 /// power-up: readJedec() is not to be called sooner than that.
 ///
@@ -324,7 +324,7 @@ struct NorFlash {
     /// 0x00 nor 0xFF has come back. False while another operation runs.
     [[nodiscard]] bool readJedec() { return begin_(Op::jedec, 0, {}, 0); }
 
-    /// Read `into.size()` bytes (up to PageSize) from `address`. The bytes are clocked
+    /// Read `into.size()` bytes (up to pageSize) from `address`. The bytes are clocked
     /// straight into `into` (the frame's receive buffer), so it must stay alive and unread
     /// until takeDone() (or finished()) reports the operation done; on any result other than
     /// ok its contents are undefined (a frame cut short leaves part of the data, or none).
@@ -340,7 +340,7 @@ struct NorFlash {
         return address % sectorSize == 0 && begin_(Op::eraseSector, address, {}, 0);
     }
 
-    /// Erase the whole part; the wait is ChipEraseTimeout at most.
+    /// Erase the whole part; the wait is chipEraseTimeout at most.
     [[nodiscard]] bool eraseChip() { return begin_(Op::eraseChip, 0, {}, 0); }
 
     /// Global Block/Sector Unlock (0x98, after a write enable): every individual block lock

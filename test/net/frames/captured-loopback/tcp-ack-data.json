@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-tcp-ack-data-21",
+    "description": "tcp-ack-data, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "000000000000000000000000080045000089fc94400040063fd87f0000017f000001a2be46a02451e5c1238c6f3480180040fe7d00000101080aa1fc418d8dc77bce474554202f6c6f2e6c6f6720485454502f312e310d0a486f73743a203132372e302e302e313a31383038300d0a557365722d4167656e743a206375726c2f382e32312e300d0a4163636570743a202a2f2a0d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp-ack-data-22",
+    "description": "tcp-ack-data, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "0000000000000000000000000800450000ee3e5940004006fdae7f0000017f00000146a0a2be238c6f342451e61680180040fee200000101080a8dc77bd0a1fc418d485454502f312e3020323030204f4b0d0a5365727665723a2053696d706c65485454502f302e3620507974686f6e2f332e31342e360d0a446174653a2053756e2c2030392041756720323032362030353a34393a323920474d540d0a436f6e74656e742d747970653a20746578742f706c61696e0d0a436f6e74656e742d4c656e6774683a2039330d0a4c6173742d4d6f6469666965643a2053756e2c2030392041756720323032362030353a34393a303320474d540d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp-ack-data-23",
+    "description": "tcp-ack-data, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "0000000000000000000000000800450000913e5a40004006fe0a7f0000017f00000146a0a2be238c6fee2451e61680180040fe8500000101080a8dc77bd1a1fc418f436170747572696e67206f6e20274c6f6f706261636b3a206c6f270a46696c653a206c6f2e706361700a0d5061636b6574733a2031200d5061636b6574733a203338200d5061636b6574733a203339200d5061636b6574733a20383620",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

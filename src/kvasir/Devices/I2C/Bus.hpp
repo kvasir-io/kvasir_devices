@@ -66,7 +66,7 @@ namespace Detail {
     }
 
     /// A bus type that says what it is clocked at, so a load can be a fraction rather than
-    /// a bit rate. The chip packages export it beside QueueDepth; a fake bus need not.
+    /// a bit rate. The chip packages export it beside queueDepth; a fake bus need not.
     template<typename I2c>
     concept HasBaudRate = requires {
         { I2c::baudRate } -> std::convertible_to<std::uint32_t>;
@@ -79,7 +79,7 @@ namespace Detail {
 
     /// Bits per second one device's *cyclic* traffic puts on the wire: every read group with
     /// a Period, and every write group that is rewritten on one. A group whose period follows
-    /// its sample (a touch controller) is counted at its constant `Period`, which the
+    /// its sample (a touch controller) is counted at its constant `period`, which the
     /// description sets to the slowest of the two, so the figure is the idle rate and the
     /// header says so.
     ///
@@ -399,7 +399,7 @@ namespace Detail {
 
     /// Whether a queue of `depth` requests fits the bus's own. A bus type that does not say how
     /// deep its queue is passes, there being nothing to check against. A function rather than an
-    /// `||` in the static_assert: `I2c::QueueDepth` in the right-hand operand is looked up even
+    /// `||` in the static_assert: `I2c::queueDepth` in the right-hand operand is looked up even
     /// when the left one is true, which fails to compile for exactly such a bus.
     template<typename I2c>
     constexpr bool queueFits(std::size_t depth) {
@@ -524,7 +524,7 @@ public:
     /// The same as a fraction of the bus clock: 0.42 is "the periodic traffic wants 42% of a
     /// 400 kHz bus". Available when the bus type says what it is clocked at.
     /// On a bus that runs each device at its own clock (I2CConfig::perDeviceClock) it is the
-    /// share of the time: each device's bits over the rate it runs at (Device::BusHz).
+    /// share of the time: each device's bits over the rate it runs at (Device::busHz).
     [[nodiscard]] static constexpr double busLoad()
         requires(Detail::HasBaudRate<I2c>)
     {
@@ -724,7 +724,7 @@ public:
     ///
     ///     bus.forEach([](auto const& d) {
     ///         using D = std::remove_cvref_t<decltype(d)>;
-    ///         UC_LOG_I("{} at {:#04x}: {}", D::Chip::Name, D::Address, d.link());
+    ///         UC_LOG_I("{} at {:#04x}: {}", D::Chip::name, D::address, d.link());
     ///     });
     template<typename Self,
              typename F>

@@ -1,0 +1,111 @@
+[
+  {
+    "name": "tcp-syn-to-closed-port",
+    "description": "RFC 9293: a SYN for a port with no listener is answered with a RST.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002812340000400613f3c6336401c63364419c40270f11112222000000005002200044b60000",
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 1,
+      "reply": {
+        "ipProtocol": "6",
+        "tcpFlags": [
+          "rst"
+        ]
+      }
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  },
+  {
+    "name": "tcp-syn-to-listening-port",
+    "description": "The same SYN to a port that is listening: a SYN-ACK, not a RST.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002812340000400613f3c6336401c63364419c401f901111222200000000500220004c350000",
+    "setup": {
+      "tcpListen": [
+        8080
+      ],
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 1,
+      "reply": {
+        "ipProtocol": "6",
+        "tcpFlags": [
+          "syn",
+          "ack"
+        ]
+      },
+      "counters": {
+        "tcp_syns_received": 1,
+        "tcp_connections_accepted": 0
+      }
+    }
+  },
+  {
+    "name": "tcp-syn-to-another-stations-mac",
+    "description": "The listening-port SYN, but unicast to another station's MAC: the software address filter drops it before IP, and counts it (frames_dropped_not_for_us) so every frame in frames_received is accounted for.",
+    "origin": "hand-written; the tcp-syn-to-listening-port frame with the destination MAC changed",
+    "frame": "02000000009a02000000000208004500002812340000400613f3c6336401c63364419c401f901111222200000000500220004c350000",
+    "setup": {
+      "tcpListen": [
+        8080
+      ],
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "notForUs": true,
+      "replies": 0,
+      "counters": {
+        "tcp_syns_received": 0
+      }
+    },
+    "reachesNetwork": false
+  },
+  {
+    "name": "tcp-rst-to-closed-port",
+    "description": "A RST for an unknown connection must NOT be answered - answering a RST with a RST loops.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002812340000400613f3c6336401c63364419c40270f11112222000000005004200044b40000",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  },
+  {
+    "name": "tcp-data-offset-below-header",
+    "description": "A segment claiming a 12-byte header, with a checksum that agrees with the lie.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002812340000400613f3c6336401c63364419c401f901111222200000000300220006c350000",
+    "setup": {
+      "tcpListen": [
+        8080
+      ],
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    },
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  }
+]

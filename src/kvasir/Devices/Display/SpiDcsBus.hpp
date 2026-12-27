@@ -13,7 +13,7 @@
 //   takes goes out in chunks under one chip select (`hold`), each submitted from the previous one's
 //   completion callback: the ST7789V must never see CSX rise inside a RAMWR (CSX high initialises
 //   its serial interface, ST7789V.md:2147). On the SAM completions are polled, so only a loop pause
-//   longer than the master's HoldTimeout cuts a fill. Commands are refused while a stream runs (they
+//   longer than the master's holdTimeout cuts a fill. Commands are refused while a stream runs (they
 //   would land inside its hold).
 // - A register read is synchronous: it waits, up to `commandTimeout`, behind what is queued.
 #include "../Duration.hpp"

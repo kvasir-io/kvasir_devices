@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lldp-to-the-nearest-bridge-group",
+    "description": "An LLDP advertisement (EtherType 0x88cc; IEEE 802.1AB: chassis id, port id, time to live, end) to the nearest-bridge group address. Every managed switch sends these. No layer here takes it: it is counted and nothing is sent.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "0180c200000e02000000000288cc0207040200000000020403077031060200780000",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "notForUs": false,
+      "replies": 0,
+      "counters": {
+        "frames_dropped_ethertype": 1
+      }
+    }
+  },
+  {
+    "name": "vlan-tagged-echo-request-for-us",
+    "description": "The echo request of icmp-echo-request-for-us behind an 802.1Q tag (0x8100, VLAN 100). The stack reads no tags, so the frame's EtherType is the tag's: counted, and NOT answered as if the tag were not there.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef00010200000000028100006408004500003c12340000400113e4c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "notForUs": false,
+      "replies": 0,
+      "counters": {
+        "frames_dropped_ethertype": 1
+      }
+    }
+  },
+  {
+    "name": "spanning-tree-bpdu-with-an-802-3-length",
+    "description": "A spanning tree configuration BPDU: the type field holds a length (0x0026, IEEE 802.3) and LLC 42-42-03 follows. A value below 0x0600 is no EtherType at all.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "0180c200000002000000000200264242030000000000800002000000000200000000800002000000000280010000140002000f00",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "notForUs": false,
+      "replies": 0,
+      "counters": {
+        "frames_dropped_ethertype": 1
+      }
+    }
+  }
+]

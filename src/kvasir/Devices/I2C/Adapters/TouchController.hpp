@@ -60,7 +60,7 @@ enum class Axes : std::uint8_t { asReported, swapped };
 /// The knobs a config may leave out, with what they are then. A config derives from this and
 /// redeclares what it sets:
 ///     struct TouchConfig : Kvasir::I2C::Touch::Defaults {
-///         static constexpr std::uint16_t Width = 466, Height = 466;
+///         static constexpr std::uint16_t width = 466, height = 466;
 ///         static constexpr auto flipX = Kvasir::I2C::Touch::Mirror::mirrored;
 ///         static constexpr auto flipY = Kvasir::I2C::Touch::Mirror::mirrored;
 ///     };
@@ -88,7 +88,7 @@ struct Controller : Kvasir::Detail::ForwardClaims<Reset> {
                                     Defaults>,
                   "derive the touch config from Kvasir::I2C::Touch::Defaults");
     static_assert(Config::width > 0 && Config::height > 0,
-                  "Config needs Width and Height");
+                  "Config needs width and height");
     static_assert(Config::width <= 4096 && Config::height <= 4096,
                   "a 12-bit controller coordinate");
 

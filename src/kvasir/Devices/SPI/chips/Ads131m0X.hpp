@@ -27,8 +27,11 @@ namespace Kvasir { namespace SPI {
 
     struct Ads131m0XDefaults {
         static constexpr auto startupDelay = std::chrono::milliseconds{1000};
-        /// One reading per SamplePeriod at most, once DRDY is low.
+        /// One reading per samplePeriod at most, once DRDY is low.
         static constexpr auto samplePeriod = std::chrono::milliseconds{5};
+        /// DRDY high for this long when a reading is due: the part does not convert (any more), and is reset.
+        /// Longer than its data period, 250 us in the reset configuration at 8.192 MHz.
+        static constexpr auto drdyTimeout = std::chrono::milliseconds{50};
         /// tc(SC) >= 64 ns (ADS131M04.md:474).
         static constexpr Units::Hertz maxClock = Units::hertz(15'000'000);
         /// Failed bring-ups in a row before link() says absent; it goes on regardless.
@@ -42,6 +45,9 @@ namespace Kvasir { namespace SPI {
     /// full frames back to back, the second decoded - a read after a gap gets the older sample first
     /// (8.5.1.9.1); frames are always full length (8.5.1.11). The first two readings after a reset
     /// are dropped: fast-settling filter (8.4.2, ADS131M04.md:1331-1334).
+    ///
+    /// A part that stops converting (DRDY stays high, 8.5.1.5) loses valid() after drdyTimeout and is reset, again and
+    /// again until it converts.
     template<typename Master, typename Clock, typename Cs, typename Drdy, typename Config>
     class Ads131m0X {
     public:
@@ -63,6 +69,10 @@ namespace Kvasir { namespace SPI {
           KVASIR_CONFIG_OR(Config,
                            samplePeriod,
                            std::chrono::milliseconds{Ads131m0XDefaults::samplePeriod}));
+        static constexpr std::chrono::milliseconds drdyTimeout = Kvasir::asDuration(
+          KVASIR_CONFIG_OR(Config,
+                           drdyTimeout,
+                           std::chrono::milliseconds{Ads131m0XDefaults::drdyTimeout}));
         static constexpr std::uint8_t absentAfterFailures = static_cast<std::uint8_t>(
           KVASIR_CONFIG_OR(Config, absentAfterFailures, Ads131m0XDefaults::absentAfterFailures));
         static constexpr auto setup
@@ -85,12 +95,15 @@ namespace Kvasir { namespace SPI {
 
         [[nodiscard]] bool valid() const { return valid_; }
 
+        /// It acknowledged its reset, and has converted since if it had not before.
         [[nodiscard]] bool answering() const {
-            return state_ == State::idle || state_ == State::first || state_ == State::second;
+            return failures_.n == 0
+                && (state_ == State::idle || state_ == State::waitDrdy || state_ == State::first
+                    || state_ == State::second);
         }
 
-        /// Absent after AbsentAfterFailures bring-ups failed in a row.
-        [[nodiscard]] Link link() const { return bringUpFailures_.link(answering()); }
+        /// Absent after absentAfterFailures resets in a row that were not acknowledged or not followed by a conversion.
+        [[nodiscard]] Link link() const { return failures_.link(answering()); }
 
         [[nodiscard]] Codes const& latest() const { return slot_.latest(); }
 
@@ -112,7 +125,7 @@ namespace Kvasir { namespace SPI {
                 // the master gave up on the frame (timeout, overrun), or refused it
                 ++errors_;
                 bool const reading = state_ == State::first || state_ == State::second;
-                if(!reading) { bringUpFailed_(); }
+                if(!reading) { failures_.failed(); }
                 state_ = reading ? State::idle : State::startup;
                 next_  = now + (reading ? samplePeriod : startupDelay);
                 return;
@@ -144,12 +157,11 @@ namespace Kvasir { namespace SPI {
                     if(response == resetAck) {
                         next_     = now;
                         settling_ = settlingReadings;
-                        bringUpFailures_.cleared();
-                        state_ = State::idle;
+                        state_    = State::idle;
                         UC_LOG_D("ads131m0x: up, {} channels", numChannels);
                     } else {
                         ++errors_;
-                        bringUpFailed_();
+                        failures_.failed();
                         UC_LOG_W("ads131m0x: reset answered {:#06x}, expected {:#06x}",
                                  response,
                                  resetAck);
@@ -159,10 +171,20 @@ namespace Kvasir { namespace SPI {
                 }
                 break;
             case State::idle:
-                if(!(now > next_) || apply(read(Drdy{}))) { return; }
-                next_ = now + samplePeriod;
-                start_(cmdNull);   // the older sample in the FIFO
-                state_ = State::first;
+                if(!(now > next_)) { return; }
+                if(apply(read(Drdy{}))) {
+                    next_  = now + drdyTimeout;
+                    state_ = State::waitDrdy;
+                } else {
+                    read_(now);
+                }
+                break;
+            case State::waitDrdy:
+                if(!apply(read(Drdy{}))) {
+                    read_(now);
+                } else if(now > next_) {
+                    quiet_(now);
+                }
                 break;
             case State::first:
                 if(done) {
@@ -187,7 +209,16 @@ namespace Kvasir { namespace SPI {
     private:
         static constexpr std::uint16_t cmdNull  = 0x0000;
         static constexpr std::uint16_t cmdReset = 0x0011;
-        enum class State : std::uint8_t { startup, reset, resetGap, ack, idle, first, second };
+        enum class State : std::uint8_t {
+            startup,
+            reset,
+            resetGap,
+            ack,
+            idle,
+            waitDrdy,
+            first,
+            second
+        };
 
         using Frame = OneFrame<Master>;
 
@@ -205,6 +236,29 @@ namespace Kvasir { namespace SPI {
             }
         }
 
+        /// DRDY is low: a reading.
+        void read_(TimePoint now) {
+            failures_.cleared();
+            next_ = now + samplePeriod;
+            start_(cmdNull);   // the older sample in the FIFO
+            state_ = State::first;
+        }
+
+        /// No conversion: what was read last is no reading any more, and the part is reset.
+        void quiet_(TimePoint now) {
+            ++errors_;
+            valid_ = false;
+            if(failures_.n == 0) {
+                UC_LOG_W("ads131m0x: DRDY high for {} ms, resetting the part", drdyTimeout.count());
+            }
+            failures_.failed();
+            if(failures_.justAbsent()) {
+                UC_LOG_W("ads131m0x: absent after {} failures in a row", failures_.n);
+            }
+            next_  = now + startupDelay;
+            state_ = State::startup;
+        }
+
         void decode_() {
             Codes codes{};
             for(std::size_t channel = 0; channel < numChannels; ++channel) {
@@ -214,15 +268,13 @@ namespace Kvasir { namespace SPI {
             valid_ = true;
         }
 
-        void bringUpFailed_() { bringUpFailures_.failed(); }
-
         TimePoint                                      next_{};
         std::array<std::byte, 3 + 3 * numChannels + 3> frame_{};
         Frame                                          xfer_{};
         State                                          state_{State::startup};
         bool                                           valid_{};
         std::uint8_t                                   settling_{};
-        FailureStreak<absentAfterFailures>             bringUpFailures_{};
+        FailureStreak<absentAfterFailures>             failures_{};
         SampleSlot<Codes>                              slot_{};
         std::uint32_t                                  discarded_{};
         std::uint32_t                                  errors_{};

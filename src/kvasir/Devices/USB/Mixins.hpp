@@ -108,7 +108,8 @@ struct MixinTraits::Layout<Clock, Config, Derived, std::index_sequence<Is...>, M
         //                                          // backend with asyncCancel ever reports one
         //     static void resetCallback();
         //     static void configuredCallback(std::uint8_t configuration);
-        //     static void suspendCallback(bool suspended);
+        //     static void suspendCallback(bool suspended);   // every change; a bus reset ends a suspend,
+        //                                          // and says so before resetCallback
         template<typename M>
         static void setupEndpoints() {
             if constexpr(requires { M::setupEndpointsCallback(); }) { M::setupEndpointsCallback(); }

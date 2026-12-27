@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-igmp-16",
+    "description": "igmp, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e000016020000001002080046c0003000004000010203f200000000e0000016940400002200f9db0000000203000000efff0d2503000000e00000fc",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-igmp-17",
+    "description": "igmp, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e000016020000001002080046c00028000040000102c71ecb0071dae0000016940400002200f9010000000104000000e00000fc000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-igmp-18",
+    "description": "igmp, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e000016020000001002080046c00028000040000102c71ecb0071dae0000016940400002200dcd90000000104000000efff0d25000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

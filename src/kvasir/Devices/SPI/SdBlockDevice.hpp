@@ -6,7 +6,8 @@
 // is done or `Config::timeout` is up. A firmware that must keep a display, USB or a watchdog alive
 // through a format (a minute) needs the file system on another core.
 //
-// A read with a CRC error is tried again: the CRC16 covers the wire, not the flash. Writes are not.
+// A read or a write that ends in a CRC error is tried again: the CRC covers the wire, not the flash, and a write the
+// card refused for it stored nothing.
 #include "SdCard.hpp"
 
 #include <chrono>
@@ -19,7 +20,8 @@ namespace Kvasir { namespace SPI {
     struct SdBlockDeviceDefaults {
         /// Per block, the wait for the card to be ready included.
         static constexpr std::chrono::milliseconds timeout{2000};
-        static constexpr std::uint8_t              readRetries = 2;
+        static constexpr std::uint8_t              readRetries  = 2;
+        static constexpr std::uint8_t              writeRetries = 2;
     };
 
     template<typename Card,
@@ -44,29 +46,21 @@ namespace Kvasir { namespace SPI {
         bool readBlock(std::uint32_t               lba,
                        std::span<std::byte,
                                  Card::blockBytes> out) {
-            for(std::uint8_t attempt = 0;; ++attempt) {
-                auto const r = run_([&] { return card_.read(lba, out); });
-                if(r == SdResult::ok) {
-                    ++reads_;
-                    return true;
-                }
-                if(r != SdResult::crcError || attempt >= Config::readRetries) {
-                    ++failures_;
-                    return false;
-                }
-                ++retries_;
+            if(!retried_(Config::readRetries, [&] { return card_.read(lba, out); })) {
+                return false;
             }
+            ++reads_;
+            return true;
         }
 
         bool writeBlock(std::uint32_t               lba,
                         std::span<std::byte const,
                                   Card::blockBytes> in) {
-            if(run_([&] { return card_.write(lba, in); }) == SdResult::ok) {
-                ++writes_;
-                return true;
+            if(!retried_(Config::writeRetries, [&] { return card_.write(lba, in); })) {
+                return false;
             }
-            ++failures_;
-            return false;
+            ++writes_;
+            return true;
         }
 
         [[nodiscard]] std::uint64_t reads() const { return reads_; }
@@ -87,6 +81,21 @@ namespace Kvasir { namespace SPI {
         void pump_() {
             Master::turn();
             card_.turn();
+        }
+
+        /// Again after a CRC error, `retries` times; any other outcome is final.
+        template<typename Start>
+        bool retried_(std::uint8_t retries,
+                      Start        start) {
+            for(std::uint8_t attempt = 0;; ++attempt) {
+                auto const r = run_(start);
+                if(r == SdResult::ok) { return true; }
+                if(r != SdResult::crcError || attempt >= retries) {
+                    ++failures_;
+                    return false;
+                }
+                ++retries_;
+            }
         }
 
         template<typename Start>

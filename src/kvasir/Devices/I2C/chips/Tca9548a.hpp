@@ -23,7 +23,7 @@ struct Tca9548a {
 
     static constexpr auto addresses = addressRun<0x70, 8>();
 
-    /// The control byte. Read back every `VerifyInterval` (the part returns it on a bare
+    /// The control byte. Read back every `verifyInterval` (the part returns it on a bare
     /// read, 7.5.4) and written again when it differs: a switch that browned out comes up
     /// with every channel shut while the engine still believes the last value, and without
     /// this every part behind it would be parked as absent and never come back.

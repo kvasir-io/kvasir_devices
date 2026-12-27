@@ -1,2 +1,12 @@
 build/
 .kvasir_sdk
+# net's fuzzers (test/net_fuzz): libFuzzer's working corpora and crash artefacts. Kept are seeds/ and regressions/.
+test/net_fuzz/corpus/
+test/net_fuzz/crashes/
+crash-*
+leak-*
+timeout-*
+oom-*
+# generated from downloaded public captures (test/net/frames/README.md)
+test/net/frames/external/
+__pycache__/

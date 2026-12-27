@@ -52,6 +52,10 @@ struct Scd4x {
 
     struct Measurement {
         static constexpr auto period = std::chrono::milliseconds{5000};
+        /// Six measurements (3.5.1: one every 5 s). A part that lost its supply for a moment powers up into
+        /// idle mode (3.1): it acknowledges every command and has no data, for ever -- until it is told to
+        /// start again, which the bring-up does.
+        static constexpr auto staleAfter = std::chrono::seconds{30};
         // clang-format off
         static constexpr std::array steps{
           Engine::Step::command({.payload = {0xE4, 0xB8}, .delay = std::chrono::milliseconds{1}}),

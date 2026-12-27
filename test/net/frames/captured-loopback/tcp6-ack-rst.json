@@ -1,0 +1,18 @@
+[
+  {
+    "name": "lo-tcp6-ack-rst-44",
+    "description": "tcp6-ack-rst, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6005a5e300140640000000000000000000000000000000010000000000000000000000000000000146b3adfa000000007646762b50140000001c0000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

@@ -1,0 +1,12 @@
+// Active open with a blocking connect(): our SYN leaves at once, the call returns when the peer's SYN-ACK has been
+// acknowledged (RFC 9293 section 3.5, figure 6: SYN-SENT -> ESTABLISHED on a SYN-ACK that acknowledges our SYN;
+// section 3.10.7.3: "form an ACK segment <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK> and send it"). Our SYN's options are
+// not judged (RFC 9293 section 3.2: any order).
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+
+// The SYN-ACK comes 0.3 s after the SYN: connect() returns then, not before.
+   +0...0.300 connect(3, ..., ...) = 0
+   +0 > S 0:0(0) <...>
+ +.30 < S. 0:0(0) ack 1 win 16384 <mss 1400,nop,nop,sackOK>
+   +0 > . 1:1(0) ack 1

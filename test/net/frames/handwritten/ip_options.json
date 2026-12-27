@@ -1,0 +1,208 @@
+[
+  {
+    "name": "ipv6-routing-type-0-with-a-segment-left",
+    "description": "RFC 5095 section 3: an RH0 (RFC 2460 section 4.4 layout, one address) with Segments Left 1 is an unrecognised Routing Type with segments left (RFC 8200 section 4.4): discarded, and an ICMPv6 Parameter Problem, code 0, pointing at the Routing Type (octet 42), goes to the source. The NS first puts the peer in the neighbour cache.",
+    "origin": "hand-written from RFC 5095 / RFC 8200 / RFC 4443 field layouts",
+    "frame": "deadbeef000102000000000286dd6000000000242b40fe80000000000000000000fffe000002fe80000000000000dcadbefffeef0001110200010000000020010db80000000000000000000000999c410009000c18355a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ],
+      "before": [
+        "3333ffef000102000000000286dd6000000000203afffe80000000000000000000fffe000002ff0200000000000000000001ffef00018700e00a00000000fe80000000000000dcadbefffeef00010101020000000002"
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 1,
+      "reply": {
+        "etherType": "0x86dd",
+        "icmpv6Type": "4"
+      },
+      "counters": {
+        "ipv6_ext_headers_refused": 1,
+        "icmpv6_errors_sent": 1,
+        "udp_datagrams_received": 0
+      }
+    },
+    "reachesTransport": false
+  },
+  {
+    "name": "ipv6-routing-type-0-no-segments-left",
+    "description": "RFC 5095 section 3 / RFC 8200 section 4.4: with Segments Left 0 the Routing header is ignored and the next header processed - the UDP datagram behind it is delivered.",
+    "origin": "hand-written from RFC 5095 / RFC 8200 field layouts",
+    "frame": "deadbeef000102000000000286dd6000000000242b40fe80000000000000000000fffe000002fe80000000000000dcadbefffeef0001110200000000000020010db80000000000000000000000999c410009000c18355a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 0,
+      "counters": {
+        "ipv6_ext_headers_refused": 0,
+        "udp_datagrams_received": 1
+      }
+    }
+  },
+  {
+    "name": "ipv6-unknown-next-header",
+    "description": "RFC 8200 section 4: next header 253 (an RFC 3692-style experiment value, RFC 4727 section 2.3) is unrecognised - discarded, counted, and answered with a Parameter Problem, code 1, pointing at the IPv6 header's Next Header field.",
+    "origin": "hand-written from RFC 8200 / RFC 4443 field layouts",
+    "frame": "deadbeef000102000000000286dd600000000008fd40fe80000000000000000000fffe000002fe80000000000000dcadbefffeef00013333333333333333",
+    "setup": {
+      "before": [
+        "3333ffef000102000000000286dd6000000000203afffe80000000000000000000fffe000002ff0200000000000000000001ffef00018700e00a00000000fe80000000000000dcadbefffeef00010101020000000002"
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 1,
+      "reply": {
+        "etherType": "0x86dd",
+        "icmpv6Type": "4"
+      },
+      "counters": {
+        "ip_unknown_protocol": 1,
+        "icmpv6_errors_sent": 1
+      }
+    },
+    "reachesTransport": false
+  },
+  {
+    "name": "ipv6-unknown-next-header-to-all-nodes",
+    "description": "RFC 4443 section 2.4(e.3): the same, to ff02::1 - counted, never answered.",
+    "origin": "hand-written from RFC 8200 / RFC 4443 field layouts",
+    "frame": "33330000000102000000000286dd600000000008fd40fe80000000000000000000fffe000002ff0200000000000000000000000000013333333333333333",
+    "expect": {
+      "malformed": false,
+      "replies": 0,
+      "counters": {
+        "ip_unknown_protocol": 1,
+        "icmpv6_errors_sent": 0
+      }
+    },
+    "reachesTransport": false
+  },
+  {
+    "name": "ipv6-hop-by-hop-after-destination-options",
+    "description": "RFC 8200 section 4.1: Hop-by-Hop must immediately follow the IPv6 header; section 4: a Next Header of zero in any other header is answered as an unrecognised one (Parameter Problem, code 1, pointer 40). The UDP datagram behind it is not delivered.",
+    "origin": "hand-written from RFC 8200 field layouts",
+    "frame": "deadbeef000102000000000286dd60000000001c3c40fe80000000000000000000fffe000002fe80000000000000dcadbefffeef0001000001040000000011000104000000009c410009000c18355a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ],
+      "before": [
+        "3333ffef000102000000000286dd6000000000203afffe80000000000000000000fffe000002ff0200000000000000000001ffef00018700e00a00000000fe80000000000000dcadbefffeef00010101020000000002"
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 1,
+      "reply": {
+        "etherType": "0x86dd",
+        "icmpv6Type": "4"
+      },
+      "counters": {
+        "ipv6_ext_headers_refused": 1,
+        "udp_datagrams_received": 0
+      }
+    },
+    "reachesTransport": false
+  },
+  {
+    "name": "ipv4-loose-source-route",
+    "description": "RFC 7126 section 4.3.5: the default for a datagram carrying Loose Source and Record Route (131; RFC 791 section 3.1: length 7, pointer 4, one address) is drop. Counted, not delivered, not answered.",
+    "origin": "hand-written from RFC 791 / RFC 7126",
+    "frame": "deadbeef00010200000000020800470000280000400040115b11c6336442c6336441830704c0000201009c410009000c00005a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 0,
+      "counters": {
+        "ipv4_source_routed": 1,
+        "udp_datagrams_received": 0
+      }
+    },
+    "reachesTransport": false
+  },
+  {
+    "name": "ipv4-strict-source-route",
+    "description": "RFC 7126 section 4.4.5: the same for Strict Source and Record Route (137).",
+    "origin": "hand-written from RFC 791 / RFC 7126",
+    "frame": "deadbeef00010200000000020800470000280000400040115511c6336442c6336441890704c0000201009c410009000c00005a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 0,
+      "counters": {
+        "ipv4_source_routed": 1,
+        "udp_datagrams_received": 0
+      }
+    },
+    "reachesTransport": false
+  },
+  {
+    "name": "ipv4-router-alert-is-no-reason-to-drop",
+    "description": "RFC 7126 section 4.8 / RFC 2113: a Router Alert option (148, length 4, value 0) is read past; the datagram is delivered.",
+    "origin": "hand-written from RFC 791 / RFC 2113",
+    "frame": "deadbeef000102000000000208004600002400004000401150dac6336442c6336441940400009c410009000c00005a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "replies": 0,
+      "counters": {
+        "udp_datagrams_received": 1
+      }
+    }
+  },
+  {
+    "name": "ipv4-option-length-zero",
+    "description": "RFC 1122 section 3.2.1.8: \"The IP layer must not crash as the result of an option length that is outside the possible range\" - a Record Route (7) with length 0 would never advance a walk. Dropped as malformed.",
+    "origin": "hand-written from RFC 791 / RFC 1122",
+    "frame": "deadbeef0001020000000002080046000024000040004011dddec6336442c6336441070000009c410009000c00005a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ]
+    },
+    "expect": {
+      "malformed": true,
+      "replies": 0,
+      "counters": {
+        "udp_datagrams_received": 0
+      }
+    },
+    "mutate": false
+  },
+  {
+    "name": "ipv4-option-length-past-the-header",
+    "description": "An option claiming 40 octets in a 4-octet options field: malformed (RFC 1122 section 3.2.1.8).",
+    "origin": "hand-written from RFC 791 / RFC 1122",
+    "frame": "deadbeef0001020000000002080046000024000040004011d9b6c6336442c6336441072804009c410009000c00005a5a5a5a",
+    "setup": {
+      "udp": [
+        9
+      ]
+    },
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    },
+    "mutate": false
+  }
+]

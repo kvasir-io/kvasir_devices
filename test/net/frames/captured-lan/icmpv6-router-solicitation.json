@@ -1,0 +1,13 @@
+[
+  {
+    "name": "lan-icmpv6-router-solicitation-15",
+    "description": "icmpv6-router-solicitation, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "33330000000202000000100286dd600ab7a200103afffe80000000000000000000fffe001002ff02000000000000000000000000000285005b2a000000000101020000001002",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

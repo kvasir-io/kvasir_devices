@@ -50,10 +50,10 @@ struct Outcome {
 struct Empty {};
 
 /// No timing: a description's own defaults. A description that takes a `Timing` type reads the
-/// std::chrono members it names (`Period`, `StartupDelay`, ...) from it and falls back to its
+/// std::chrono members it names (`period`, `startupDelay`, ...) from it and falls back to its
 /// own figure for any that is missing -- a duration is not a structural type, so it cannot be
 /// a template parameter itself:
-///     struct Fast { static constexpr std::chrono::milliseconds Period{20}; };
+///     struct Fast { static constexpr std::chrono::milliseconds period{20}; };
 ///     using Meter = Chips::Ina219<Units::microOhm(100000), Units::microAmp(100), Fast>;
 struct DefaultTiming {};
 
@@ -73,7 +73,7 @@ namespace Detail {
     concept HasInit = requires { std::span<Step const>{C::init}; };
 
     /// The description says what its data sheet says tells the part from any other: a non-empty
-    /// `static constexpr std::array Identity{RegisterCheck{...}, ...}` (RegisterCheck.hpp).
+    /// `static constexpr std::array identity{RegisterCheck{...}, ...}` (RegisterCheck.hpp).
     template<typename C>
     concept HasIdentity = requires {
         { C::identity.size() } -> std::convertible_to<std::size_t>;
@@ -89,10 +89,10 @@ namespace Detail {
         }
     }
 
-    /// The bring-up the engine runs for a description with an Identity: one read per identity
-    /// register, into the bring-up buffer behind everything the description's own Init reads,
-    /// then the comparison (Step::Kind::oracle), then the description's Init. So the identity is
-    /// looked at first in every bring-up, whatever the Init script does, and nothing is written
+    /// The bring-up the engine runs for a description with an `identity`: one read per identity
+    /// register, into the bring-up buffer behind everything the description's own `init` reads,
+    /// then the comparison (Step::Kind::oracle), then the description's `init`. So the identity is
+    /// looked at first in every bring-up, whatever the `init` script does, and nothing is written
     /// to a part that is not the chip.
     template<HasIdentity C>
     constexpr auto initWithIdentity() {
@@ -138,7 +138,7 @@ namespace Detail {
     /// A read group whose decode is told what the last reading was. Such a group is the one
     /// that can answer Outcome::unchanged(), and the one whose completion instant is worth
     /// keeping, so it is also what turns on the extra state below. A group that only wants
-    /// the timestamp says `static constexpr bool Timestamped = true;`.
+    /// the timestamp says `static constexpr bool timestamped = true;`.
     template<typename G>
     concept HasPrevDecode
       = requires(Bytes data, typename G::Sample const& prev) { G::decode(data, prev); };
@@ -151,12 +151,23 @@ namespace Detail {
 
     /// A cyclic read group whose next deadline follows the reading: a touch controller
     /// polled fast while a finger is down and slowly when the glass is idle. It still
-    /// declares Period -- the compile-time "this group is cyclic" -- and periodNow(sample) is
+    /// declares period -- the compile-time "this group is cyclic" -- and periodNow(sample) is
     /// what is actually waited; 0 means "not again until request<G>() asks".
     template<typename G>
     concept HasDynamicPeriod = requires(typename G::Sample const& s) {
         { G::periodNow(s) } -> std::convertible_to<std::chrono::milliseconds>;
     };
+    /// A cyclic read group that says how long it may bring nothing new before its part counts as
+    /// stuck: `static constexpr auto staleAfter = std::chrono::seconds{30};` (Engine.hpp, endEmptyRun).
+    /// By name alone, so a plain number is an error (staleAfterOf) and not a limit nobody applies.
+    template<typename G>
+    concept HasStaleAfter = requires { G::staleAfter; };
+
+    template<HasStaleAfter G>
+    constexpr std::chrono::milliseconds staleAfterOf() {
+        return Kvasir::asDuration(G::staleAfter);
+    }
+
     template<typename G>
     concept HasRequest = requires { typename G::Request; };
 
@@ -174,7 +185,7 @@ namespace Detail {
     /// index in `steps` -- takes from this part, from the State identified() or setup() filled.
     /// The script's own `count` is the most it may be (buffer, offsets and the bus load are the
     /// script's), and 0 or more than that reads the script's count. Asked for every read step
-    /// of every run of the group; Init, Identity and read-back steps never ask.
+    /// of every run of the group; `init`, `identity` and read-back steps never ask.
     template<typename G, typename State>
     concept HasStateCount = requires(State const& s, std::size_t step) {
         { G::count(s, step) } -> std::convertible_to<std::uint8_t>;
@@ -192,8 +203,8 @@ namespace Detail {
         { G::transient } -> std::convertible_to<bool>;
     } && G::transient;
 
-    /// Read a written register back and compare: VerifyDelay is how long after the write to
-    /// look, VerifyInterval how often to look again. Either may stand alone.
+    /// Read a written register back and compare: verifyDelay is how long after the write to
+    /// look, verifyInterval how often to look again. Either may stand alone.
     template<typename G>
     concept HasVerifyDelay = requires {
         { G::verifyDelay } -> std::convertible_to<std::chrono::milliseconds>;
@@ -293,7 +304,7 @@ namespace Detail {
 
     /// A write group whose every set() goes on the wire, the value the chip already holds
     /// too: a register with a self-clearing command bit (the PCA9956B's CLRERR), or a command
-    /// (a PMTK sentence). A Transient group behaves the same way.
+    /// (a PMTK sentence). A `transient` group behaves the same way.
     template<typename G>
     concept AlwaysWrites = requires {
         { G::alwaysWrite } -> std::convertible_to<bool>;
@@ -395,7 +406,7 @@ namespace Detail {
 
 }   // namespace Detail
 
-/// A read group's period (`static constexpr auto Period`), 0 ms for a group that has none (read on demand).
+/// A read group's period (`static constexpr auto period`), 0 ms for a group that has none (read on demand).
 template<typename G>
 constexpr std::chrono::milliseconds periodOf() {
     if constexpr(Detail::HasPeriod<G>) {
@@ -494,7 +505,7 @@ namespace Detail {
         }
     }
 
-    /// A group's ConfirmChange (see the file comment): its own, 0 included, else the Config's
+    /// A group's confirmChange (see the file comment): its own, 0 included, else the Config's
     /// for the groups it names. An I2C read cannot tell a good byte from a bad one: a part
     /// losing its supply mid-read gives 0xFF, one clamping SDA 0x00, and the transfer succeeds.
     ///     struct Config {
@@ -515,12 +526,12 @@ namespace Detail {
         }
     }
 
-    /// What is wrong with a Config's ConfirmChange for a part with read groups `Reads`
+    /// What is wrong with a Config's confirmChange for a part with read groups `Reads`
     /// (Device static_asserts `ok`; a function so a test can ask it for a bad Config).
     enum class ConfirmConfig : std::uint8_t {
         ok,
-        unnamed,     ///< ConfirmChange without a Confirm list
-        uncounted,   ///< a Confirm list without ConfirmChange
+        unnamed,     ///< confirmChange without a Confirm list
+        uncounted,   ///< a Confirm list without confirmChange
         foreign,     ///< Confirm names a group that is not one of the part's reads
         counted,     ///< a confirming group has a counted read: it cannot be read twice
     };
@@ -552,7 +563,7 @@ namespace Detail {
         }
     }
 
-    /// Every read group's ConfirmChange for a Config, in the order of the chip's Reads.
+    /// Every read group's confirmChange for a Config, in the order of the chip's Reads.
     template<typename ChipT,
              typename Config>
     constexpr auto confirmsOf() {
@@ -592,7 +603,7 @@ namespace Detail {
         { G::readBack } -> std::convertible_to<bool>;
     };
 
-    /// A write group a Config's readBackInterval reads back: a state, not a one-shot command (Transient), written in
+    /// A write group a Config's readBackInterval reads back: a state, not a one-shot command (`transient`), written in
     /// one transaction, to a register. `readBack` overrides the last: false for a register that does not read back
     /// as written (a write-only command register, a DAC that answers a read with the last command), true for a
     /// part without registers whose read returns what it was sent (an I2C switch's control byte). Whether a write

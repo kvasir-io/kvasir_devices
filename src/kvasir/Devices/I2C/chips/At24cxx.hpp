@@ -25,7 +25,7 @@ namespace Kvasir::I2C::Chips {
 /// 0x50..0x57 by A2..A0.
 ///
 /// The write cycle is `Timing::writeTime` long (10 ms, the 2.7 V and 5 V tWR; a part run at
-/// 1.8 V needs 20 ms: `struct Slow { static constexpr auto WriteTime = 20ms; };`). A part
+/// 1.8 V needs 20 ms: `struct Slow { static constexpr auto writeTime = 20ms; };`). A part
 /// still in its write cycle does not acknowledge its address ("All inputs are disabled during
 /// this write cycle"), so a NAK is also put back on the wire a few times, 5 ms apart, rather
 /// than counted -- Linux at24.c polls the same way for up to 25 ms.

@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp-slook-42",
+    "description": "udp-slook, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7f0d2502000000100208004500001d0361400001113c70cb0071daefff0d25cd721ca30009dac6010000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-slook-43",
+    "description": "udp-slook, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7f0d2502000000100e08004500001d504e40000111f05acb007102efff0d25da071ca30009cf09010000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-slook-44",
+    "description": "udp-slook, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7f0d2502000000100208004500001d043b400001113b96cb0071daefff0d25cd721ca30009dac6010000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

@@ -1,0 +1,24 @@
+[
+  {
+    "name": "udp-slook-58",
+    "description": "udp-slook, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e7f0d2502000000000208004500003346e6400001110b7bc6336401efff0d2585b71ca3001f278a13000000000e0000006b76617369722d64657669636523",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "udp-slook-59",
+    "description": "udp-slook, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e7f0d25deadbeef000108004500005f00004000401112f5c6336441efff0d251ca31ca3004b54503f00000001120000006b76617369722d6465766963652e6563686f020000000004000000c63364410110000000fe80000000000000dcadbefffeef0001901f00000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

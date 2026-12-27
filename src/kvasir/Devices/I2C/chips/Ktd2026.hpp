@@ -91,7 +91,7 @@ struct Ktd2026 {
     };
 
     /// The current register code for an application level: 0 stays off (the channel is
-    /// switched off in channel control instead), else level - 1 clamped to MaxLevel.
+    /// switched off in channel control instead), else level - 1 clamped to maxLevel.
     [[nodiscard]] static constexpr std::uint8_t code(std::uint8_t level) {
         if(level == 0) { return 0; }
         auto const c = static_cast<std::uint8_t>(level - 1);

@@ -5,6 +5,10 @@ file(
     GLOB_RECURSE headers
     RELATIVE ${KVASIR_DEVICES_ROOT}/src
     CONFIGURE_DEPENDS ${KVASIR_DEVICES_ROOT}/src/*.hpp)
+# The CYW43 radio's PIO bus (Cyw43PioSpi, Cyw43PioSpiProgram) is RP2040/RP2350 code: it needs chip_rp_common and a
+# chip's generated registers, which no host tree has. A firmware build for an RP2040 / RP2350 board with the radio
+# compiles it.
+list(FILTER headers EXCLUDE REGEX "^kvasir/Net/drivers/Cyw43/Cyw43PioSpi")
 
 set(sources)
 foreach(header ${headers})
@@ -16,8 +20,11 @@ endforeach()
 
 add_library(kvasir_devices_headers OBJECT ${sources})
 # string_constant only (SYSTEM): the USB descriptors lift their strings into types with it; on a target it arrives with
-# uc_log. Not remote_fmt or the log stubs.
-target_link_libraries(kvasir_devices_headers PRIVATE kvasir::devices kvasir_devices_test_string_constant)
+# uc_log. Not remote_fmt or the log stubs. kvasir::cyw43_firmware: the radio driver's firmware images
+# (Net/drivers/Cyw43/Cyw43Firmware.hpp)
+kvasir_cyw43_firmware()
+target_link_libraries(kvasir_devices_headers PRIVATE kvasir::devices kvasir_devices_test_string_constant
+                                                     kvasir::cyw43_firmware)
 # -Wno-missing-field-initializers: as in the USB suite.
 kvasir_devices_warnings(kvasir_devices_headers GCC_OPTIONS -Wno-missing-field-initializers)
 
@@ -65,3 +72,38 @@ endforeach()
 add_library(kvasir_bus_headers OBJECT ${bus_sources})
 target_link_libraries(kvasir_bus_headers PRIVATE kvasir::bus kvasir_devices_test_string_constant)
 kvasir_devices_warnings(kvasir_bus_headers GCC_OPTIONS -Wno-missing-field-initializers)
+
+# The network stack's core (src/kvasir/Net/*.hpp, and of drivers/ the link over a file descriptor, drivers/Linux): each
+# header alone again, linked to kvasir::net only - the C++ standard library (and POSIX for drivers/Linux), no SDK, no
+# uc_log (Net/Log.hpp's fallback) - so a core header that reaches the SDK fails here.
+file(
+    GLOB net_headers
+    RELATIVE ${KVASIR_DEVICES_ROOT}/src
+    CONFIGURE_DEPENDS ${KVASIR_DEVICES_ROOT}/src/kvasir/Net/*.hpp
+    ${KVASIR_DEVICES_ROOT}/src/kvasir/Net/drivers/Linux/*.hpp)
+set(net_sources)
+foreach(header ${net_headers})
+    string(MAKE_C_IDENTIFIER ${header} name)
+    set(source ${CMAKE_CURRENT_BINARY_DIR}/net/${name}.cpp)
+    file(CONFIGURE OUTPUT ${source} CONTENT "#include <${header}>\n")
+    list(APPEND net_sources ${source})
+endforeach()
+add_library(kvasir_net_headers OBJECT ${net_sources})
+target_link_libraries(kvasir_net_headers PRIVATE kvasir::net)
+kvasir_devices_warnings(kvasir_net_headers)
+
+# Serial Wire Debug (src/kvasir/Swd): each header alone, linked to kvasir::swd only - the C++ standard library, no SDK.
+file(
+    GLOB swd_headers
+    RELATIVE ${KVASIR_DEVICES_ROOT}/src
+    CONFIGURE_DEPENDS ${KVASIR_DEVICES_ROOT}/src/kvasir/Swd/*.hpp)
+set(swd_sources)
+foreach(header ${swd_headers})
+    string(MAKE_C_IDENTIFIER ${header} name)
+    set(source ${CMAKE_CURRENT_BINARY_DIR}/swd/${name}.cpp)
+    file(CONFIGURE OUTPUT ${source} CONTENT "#include <${header}>\n")
+    list(APPEND swd_sources ${source})
+endforeach()
+add_library(kvasir_swd_headers OBJECT ${swd_sources})
+target_link_libraries(kvasir_swd_headers PRIVATE kvasir::swd)
+kvasir_devices_warnings(kvasir_swd_headers)

@@ -47,7 +47,7 @@ namespace Ltr507Detail {
 /// stays.
 ///
 /// The sample carries the raw count and the gain range it was taken at; `lux()` scales it by
-/// Ltr507Detail::MilliLuxPerCount, the datasheet's per-range figure at the 16-bit resolution
+/// Ltr507Detail::milliLuxPerCount, the datasheet's per-range figure at the 16-bit resolution
 /// the bring-up sets. The gain is the Initial of the AlsControl write
 /// group and can be changed at run time.
 ///

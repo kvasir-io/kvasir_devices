@@ -1,0 +1,21 @@
+// Passive open with a blocking accept(): the call is made before the peer's SYN and returns only once the third
+// segment of the handshake has arrived (RFC 9293 section 3.5, figure 6: LISTEN -> SYN-RECEIVED -> ESTABLISHED; the
+// connection is handed to the user in ESTABLISHED). A write of two full segments' worth then leaves in segments of
+// the peer's MSS (RFC 9293 section 3.7.1: SEG.LEN <= Eff.snd.MSS). MUST-61 asks for PSH on the last segment of what
+// is queued (section 3.9.1.2); the stack sets it on each. The stack's own SYN-ACK options are not judged here: their
+// order is free (RFC 9293 section 3.2).
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 4) = 0
+
+// accept() waits from 0 to the peer's ACK at 0.25 s.
+   +0...0.250 accept(3, ..., ...) = 4
+
+ +.15 < S 0:0(0) win 29200 <mss 1200>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.10 < . 1:1(0) ack 1 win 29200
+
+ +.05 write(4, ..., 2400) = 2400
+   +0 > P. 1:1201(1200) ack 1
+   +0 > P. 1201:2401(1200) ack 1

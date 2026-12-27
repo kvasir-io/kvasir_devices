@@ -51,19 +51,19 @@ struct Step {
                       ///< run the sequence again after `delay` (a data-ready flag)
         stopUnless,   ///< no transaction: the group's ready(Bytes) decides whether the rest
                       ///< of the script runs; false decodes what the steps before it read
-        identify,     ///< Init only, no transaction: the chip's setup() over what was read so
+        identify,     ///< `init` only, no transaction: the chip's setup() over what was read so
                       ///< far; false ends the bring-up there, as not this chip
-        oracle,       ///< Init only, no transaction, and never written by hand: the engine puts
-                      ///< it behind the identity reads it makes of `Chip::Identity` (Device.hpp);
+        oracle,       ///< `init` only, no transaction, and never written by hand: the engine puts
+                      ///< it behind the identity reads it makes of `Chip::identity` (Device.hpp);
                       ///< a register that is not what the data sheet says ends the bring-up
     };
 
     static constexpr std::size_t inlineBytes = 8;
 
     Kind          kind{};
-    bool          hasRegister{};     ///< the register prefix is sent (Chip::RegisterBytes wide)
+    bool          hasRegister{};     ///< the register prefix is sent (Chip::registerBytes wide)
     bool          fromBuffer{};      ///< write: the payload is buffer[offset, offset + count)
-    bool          regFromBuffer{};   ///< the register bytes are buffer[reg, reg + RegisterBytes)
+    bool          regFromBuffer{};   ///< the register bytes are buffer[reg, reg + registerBytes)
     bool          counted{};         ///< read: its length is in the buffer (readCounted)
     bool          mayNak{};   ///< write: a NAK is what the part does here, and the script goes on
     std::uint16_t reg{};
@@ -86,7 +86,7 @@ struct Step {
     /// is neither an error nor a sign of absence, and the script goes on after `delay` as it
     /// would after an ACK. So does it after a bus fault on that write: a part that resets inside
     /// the byte lets go of SDA wherever it is, which a controller may report as a lost
-    /// arbitration rather than a NAK. It cannot be the first transaction of Init, which is the presence
+    /// arbitration rather than a NAK. It cannot be the first transaction of `init`, which is the presence
     /// probe.
     struct WriteArgs {
         StepArgs::NamedOnly                 named_{};
@@ -104,7 +104,7 @@ struct Step {
                   .delay       = a.delay};
         for(auto const byte : a.payload) {
             if(step.count < inlineBytes) { step.bytes[step.count] = byte; }
-            ++step.count;   // past InlineBytes: wellFormed() rejects the script
+            ++step.count;   // past inlineBytes: wellFormed() rejects the script
         }
         return step;
     }
@@ -195,7 +195,7 @@ struct Step {
     }
 
     /// Register read whose register address is in the buffer at `regOffset` (big-endian,
-    /// Chip::RegisterBytes wide), put there by a Request's prepare(): a memory read.
+    /// Chip::registerBytes wide), put there by a Request's prepare(): a memory read.
     ///     Step::readIndirect({.regOffset = 0, .count = 16, .offset = 2})
     struct ReadIndirectArgs {
         StepArgs::NamedOnly              named_{};
@@ -286,14 +286,14 @@ struct Step {
     /// could clear one that became ready in between.
     static constexpr Step stopUnless() { return {.kind = Kind::stopUnless}; }
 
-    /// Init only. The chip's setup() looks at what the steps before it read; false ends the
+    /// `init` only. The chip's setup() looks at what the steps before it read; false ends the
     /// bring-up right there, as "not the chip this description is for", so nothing after it
     /// is written to a part that only shares the address. setup() runs again at the end of a
     /// bring-up that goes on, over everything read by then; until then the bytes of later
     /// reads are zero, so a setup() used with this step decides on the earlier ones alone.
     static constexpr Step identify() { return {.kind = Kind::identify}; }
 
-    /// The engine's own, behind the reads of `Chip::Identity`: see Kind::oracle.
+    /// The engine's own, behind the reads of `Chip::identity`: see Kind::oracle.
     static constexpr Step oracle() { return {.kind = Kind::oracle}; }
 
     [[nodiscard]] constexpr bool isTransaction() const {
@@ -331,7 +331,7 @@ enum class ScriptFault : std::uint8_t {
     countWidth,            ///< a counted read's count is not one or two bytes
     countNotReadBefore,    ///< ... or is not inside what an earlier read step of the script read
     countedPastBuffer,     ///< ... or offset + maxCount is past the 255 bytes a step addresses
-    mayNakProbe,           ///< Init's first transaction may NAK, so it cannot probe for the part
+    mayNakProbe,           ///< `init`'s first transaction may NAK, so it cannot probe for the part
     identifyOutsideInit,   ///< an identify step in a read group, which has no setup() to run
 };
 

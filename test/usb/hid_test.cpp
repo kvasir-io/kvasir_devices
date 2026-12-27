@@ -58,14 +58,28 @@ struct Config : TestConfig {
     static void suspendCallback(bool suspended) { ++(suspended ? suspends : resumes); }
 };
 
+/// No interface: what a mixin is told of the bus, in the order it is told.
+template<typename C, typename Cfg, typename D, std::size_t I, std::size_t E>
+struct Listener {
+    static constexpr std::size_t              interfaceCount = 0;
+    static constexpr std::size_t              endpointCount  = 0;
+    static constexpr std::array<std::byte, 0> interfaceDescriptor{};
+    static inline std::string                 heard{};
+
+    static void resetCallback() { heard += "reset "; }
+
+    static void suspendCallback(bool suspended) { heard += suspended ? "suspend " : "resume "; }
+};
+
 template<typename Fake>
 void run(char const* name) {
     // interface 0: the HID one, endpoint 1; interface 1: a vendor bulk one, endpoint 2.
     using Device = Kvasir::USB::
-      Hid<Fake::template Backend, Clock, Config, KnobHid, Kvasir::USB::SimpleBulk::Mixin>;
+      Hid<Fake::template Backend, Clock, Config, KnobHid, Kvasir::USB::SimpleBulk::Mixin, Listener>;
     using Host = UsbHost<Fake, Device>;
     using Hid  = typename Device::template Function<0>;
     using Bulk = typename Device::template Function<1>;
+    using Told = typename Device::template Function<2>;
     std::printf("== %s\n", name);
 
     testCase("a HID device: class 0 at the device, 3 at the interface, and its descriptors");
@@ -186,8 +200,13 @@ void run(char const* name) {
         check(!Device::isSuspended() && Config::resumes == 1, "resumed");
         Fake::hostSuspend();
         Host::pump();
+        Told::heard.clear();
         Host::busReset();
         check(!Device::isSuspended(), "a bus reset is activity");
+        check(Told::heard == "resume reset ", "told as the end of the suspend, then the reset");
+        checkEq(Config::resumes, 2, "and the application hears that the suspend is over");
+        Host::busReset();
+        checkEq(Config::resumes, 2, "a reset with no suspend before it says nothing");
     }
 
     testCase("disconnect() and connect()");

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "tcp-ack-rst-26",
+    "description": "tcp-ack-rst, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000034ff7840004006e6a1c6336401c6336441ba921f92efb72bc7d071f1188014004f54d000000101080a7d52db55de7f6cac",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  },
+  {
+    "name": "tcp-ack-rst-27",
+    "description": "tcp-ack-rst, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef00010200000000020800450000342a3040004006bbeac6336401c6336441c6f21f9088b5ac3783ed6e778014003f54d000000101080a93f062e46af5521d",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

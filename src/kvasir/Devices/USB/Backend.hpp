@@ -21,7 +21,7 @@
 ///
 /// THE CONTROLLER
 ///
-///     static constexpr std::size_t maxPacketSize;   // has to be USB::MaxPacketSize (64)
+///     static constexpr std::size_t maxPacketSize;   // has to be USB::maxPacketSize (64)
 ///     static constexpr std::size_t endpointCount;   // endpoint numbers it has, endpoint 0 included
 ///     static constexpr bool        asyncCancel;     // see "Taking packets back"
 ///
@@ -54,7 +54,7 @@
 ///     Sink::setup(SetupPacket const&)          after the completions that came before it
 ///     Sink::transferComplete(ep, in)           one packet went out or came in
 ///     Sink::cancelComplete(ep, in)             asyncCancel only
-///     Sink::startOfFrame(std::uint16_t)        only when the config asks (ConfigTraits::UseSof)
+///     Sink::startOfFrame(std::uint16_t)        only when the config asks (ConfigTraits::useSof)
 ///     Sink::suspend() / Sink::resume()         where the controller can tell; optional
 ///
 /// Controller faults (CRC, timeouts, ...) the backend logs itself; they are not the protocol's.
@@ -64,7 +64,7 @@
 ///     template<std::size_t N, EndpointDirection Dir, EndpointTransferType Type> struct Endpoint;
 ///
 /// One type per endpoint number and direction, whoever names it: its state is static. Packets are
-/// at most MaxPacketSize, and the backend copies - a span handed over is free again on return.
+/// at most maxPacketSize, and the backend copies - a span handed over is free again on return.
 ///
 ///     static constexpr std::size_t queueDepth;   // packets that can be with the controller at once
 ///     static constexpr bool        asyncCancel;  // the controller's
@@ -96,10 +96,10 @@
 /// More than a packet per arm. A controller that splits an IN transfer into packets by itself
 /// says how much one arm may carry, and takes the bytes where they are instead of copying them:
 ///
-///     static constexpr std::size_t MaxTransfer;  // optional; a multiple of MaxPacketSize
+///     static constexpr std::size_t maxTransfer;  // optional; a multiple of maxPacketSize
 ///     template<bool Last> static bool tryTransferInPlace(std::span<std::byte const>,
 ///                                                        FreeBuffers const&);
-///         // optional, IN: up to MaxTransfer bytes in word-aligned RAM that stays as it is until
+///         // optional, IN: up to maxTransfer bytes in word-aligned RAM that stays as it is until
 ///         // transferComplete or a cancel. One transferComplete per transfer, not per packet.
 ///     static std::size_t sentOfCancelled();
 ///         // with it: how much of the first transfer a cancel took back had already gone out
@@ -107,9 +107,9 @@
 /// The bulk IN endpoint uses them where they exist. The OUT counterpart, for a controller that
 /// gathers the packets of a transfer by itself and whose cancel is done on return:
 ///
-///     static constexpr std::size_t MaxReceive;   // optional; a multiple of MaxPacketSize
+///     static constexpr std::size_t maxReceive;   // optional; a multiple of maxPacketSize
 ///     static bool armReceiveInto(std::span<std::byte>);
-///         // optional, OUT: a multiple of MaxPacketSize, up to MaxReceive, in word-aligned RAM
+///         // optional, OUT: a multiple of maxPacketSize, up to maxReceive, in word-aligned RAM
 ///         // that is the controller's until transferComplete, takeBackReceive() or a cancel.
 ///         // One transferComplete per transfer: when it is full or a short packet ends it. The
 ///         // controller may dirty up to two bytes behind a short packet (the SAM one writes its

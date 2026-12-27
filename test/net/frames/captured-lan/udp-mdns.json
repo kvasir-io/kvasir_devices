@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp-mdns-39",
+    "description": "udp-mdns, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e0000fb0200000010070800450000419a230000ff1103abcb0071e1e00000fb14e914e9002daa210c25010000010000000000000d3230332d302d3131332d323235056c6f63616c0000010001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-mdns-40",
+    "description": "udp-mdns, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e0000fb0200000010070800450001079a240000ff1102e4cb0071e1e00000fb14e914e900f39c830000858000000004000000040d3230332d302d3131332d32323505667269747a03626f780000010001000000780004cb0071e1c00c001c000100000078001020010db80000fd00000000fffe001007c00c001c0001000000780010fe80000000000000000000fffe001007c00c001c000100000078001020010db800000001000000fffe001007c00c00010001000000780004cb0071e1c00c001c000100000078001020010db80000fd00000000fffe001007c00c001c0001000000780010fe80000000000000000000fffe001007c00c001c000100000078001020010db800000001000000fffe001007",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-mdns-41",
+    "description": "udp-mdns, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e0000fb02000000100708004500004f9a250000ff11039bcb0071e1e00000fb14e914e9003b24a9c2f7010000010000000000001b5368656c6c7950537472697047342d303230303030303031303130056c6f63616c0000010001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

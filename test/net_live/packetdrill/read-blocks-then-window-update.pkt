@@ -1,0 +1,40 @@
+// Blocking reads, and what the receive window does around them.
+//   - read() made before the data waits for it and returns what one segment brought;
+//   - a segment longer than the MSS the stack announced is taken whole: RFC 9293 section 3.7.1 limits what a
+//     sender sends, and nothing tells the receiver to refuse a longer one that fits the window;
+//   - a segment of two full-sized segments' worth is acknowledged at once (RFC 9293 section 3.8.6.3: an ACK for at
+//     least every second full-sized segment);
+//   - the acknowledgement of a segment the application has not read yet shows the window less that segment, and the
+//     read that empties the queue moves the right edge back by more than one MSS - worth a window update of its own
+//     (RFC 9293 section 3.8.6.2.2, receiver-side SWS avoidance: the window is opened in steps of at least
+//     min(RCV.BUFF / 2, Eff.snd.MSS)). Linux holds this update back until the window has doubled (__tcp_cleanup_rbuf,
+//     net/ipv4/tcp.c, v6.12); both are within the RFC.
+//   - with no reader waiting, a third segment is acknowledged and stays queued for two reads.
+--tolerance_usecs=10000
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 2) = 0
+
+ +.05 < S 0:0(0) win 65535 <mss 1460,nop,wscale 4>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.05 < . 1:1(0) ack 1 win 4096
+   +0 accept(3, ..., ...) = 4
+
+// A reader that waits 0.2 s for 3000 octets.
+   +0...0.200 read(4, ..., 3000) = 3000
+ +.20 < P. 1:3001(3000) ack 1 win 4096
+   +0 > . 1:1(0) ack 3001 win 29768
+   +0 > . 1:1(0) ack 3001 win 32768
+
+// Again, with the data before the reader's deadline.
+ +.10...0.250 read(4, ..., 3000) = 3000
+ +.15 < P. 3001:6001(3000) ack 1 win 4096
+   +0 > . 1:1(0) ack 6001 win 29768
+   +0 > . 1:1(0) ack 6001 win 32768
+
+// Nobody reading: acknowledged, kept, read in two halves.
+ +.10 < P. 6001:9001(3000) ack 1 win 4096
+   +0 > . 1:1(0) ack 9001
+   +0...0.000 read(4, ..., 1500) = 1500
+   +0...0.000 read(4, ..., 1500) = 1500

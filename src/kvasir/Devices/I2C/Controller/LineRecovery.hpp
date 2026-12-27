@@ -23,9 +23,11 @@ namespace Kvasir { namespace I2C {
     //
     // Base (the chip driver's Detail::I2CBase<Config>) has:
     //   I2CConfig::sdaPinLocation, sclPinLocation, baudRate
-    //   Instance             the block's number, for the log lines
+    //   instance             the block's number, for the log lines
     //   initStepPinConfig    gives the two pins back to the I2C block
     //   softAbortRequest     asks the block to let go of a transfer (applied by begin())
+    //   makeReleased(pin)    optional: the action that lets a line go, where that is more than
+    //                        makeInput(pin) (a driver whose config has the pads' own pull-ups on)
     //
     // Its users are the queued I2C buses: chip_rp_common's I2CQueued.hpp and
     // chip_atsam_common's Sercom_I2CQueued.hpp.
@@ -45,18 +47,18 @@ namespace Kvasir { namespace I2C {
         // a line that is held. Seen twice: SDA held for
         // 700 s through 356 of these sequences, and a NAU7802 that takes SDA one clock after a
         // read of its address, lets go for one clock and takes it again. Both times the line
-        // was free the moment SDA was pushed high for 20 us with SCL high (ForceStop below):
+        // was free the moment SDA was pushed high for 20 us with SCL high (forceStop below):
         // the pad against one open-drain pull-down, for the length of eight bits at 400 kHz.
         enum class Phase : std::uint8_t {
             idle,
             aborting,       // softAbortRequest issued; waiting 100 µs for STOP to propagate
             pinTakeover,    // SCL/SDA over to GPIO, both released (instantaneous)
             pulseLow,       // SCL low; waiting 20 µs
-            pulseHigh,      // SCL released; waiting 20 µs; pulseCount_ decrements back to PulseLow
+            pulseHigh,      // SCL released; waiting 20 µs; pulseCount_ decrements back to pulseLow
             stopSdaLow,     // SDA low; waiting 20 µs
-            stopSdaHigh,    // SDA released; waiting 20 µs; then -> ForceStop
-            forceStop,      // SDA high by itself: -> Reinit. Still held: pushed high for 20 µs
-            forceRelease,   // SDA released again; waiting 20 µs; then -> Reinit
+            stopSdaHigh,    // SDA released; waiting 20 µs; then -> forceStop
+            forceStop,      // SDA high by itself: -> reinit. Still held: pushed high for 20 µs
+            forceRelease,   // SDA released again; waiting 20 µs; then -> reinit
             reinit,         // restore pin functions; caller must reset the peripheral
         };
 
@@ -118,7 +120,11 @@ namespace Kvasir { namespace I2C {
 
         template<typename Pin>
         static void release_(Pin pin) {
-            apply(makeInput(pin));
+            if constexpr(requires { base::makeReleased(pin); }) {
+                apply(base::makeReleased(pin));
+            } else {
+                apply(makeInput(pin));
+            }
         }
 
         static bool sdaIsHigh() {
@@ -268,7 +274,7 @@ namespace Kvasir { namespace I2C {
                 break;
             case Phase::forceRelease:
                 apply(clear(base::I2CConfig::
-                              sdaPinLocation));   // the latch low again, as PinTakeover left it
+                              sdaPinLocation));   // the latch low again, as pinTakeover left it
                 release_(base::I2CConfig::sdaPinLocation);
                 phaseWait_.restart(std::chrono::microseconds{20}, now);
                 phase_ = Phase::reinit;

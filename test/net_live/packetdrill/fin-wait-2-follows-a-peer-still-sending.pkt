@@ -1,0 +1,32 @@
+// The wait of FIN-WAIT-2 for the peer's FIN. RFC 9293 section 3.6 lets the peer of a half close go on sending ("the
+// user who CLOSEs may continue to RECEIVE until the TCP receiver is told that the remote peer has CLOSED also"), and
+// gives the state no timer; a stack bounds it so that a peer which vanished does not hold the connection for good. The
+// bound is on the peer's silence, not on the half close: every segment of the peer's starts the 60 s (tcpFinWait2)
+// again. Two sides of one rule, both here: data 90 s after our FIN is still taken and acknowledged, and 60 s without a
+// segment end the connection with a reset.
+//
+// Linux arms tcp_fin_timeout, 60 s too, only when the socket is closed (tcp_close, net/ipv4/tcp.c); a socket shut for
+// sending and still held waits for ever, and a closed one resets a peer that sends data. This stack bounds both.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop,nop,wscale 3>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 3000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 shutdown(4, SHUT_WR) = 0
+   +0 > F. 1:1(0) ack 1
+ +.02 < . 1:1(0) ack 2 win 3000
+
+// FIN-WAIT-2. A segment each 45 s: none of the gaps is 60 s, the second segment is 90 s behind our FIN.
+  +45 < . 1:801(800) ack 2 win 3000
+ +.04 > . 2:2(0) ack 801
+  +45 < . 801:1601(800) ack 2 win 3000
+ +.04 > . 2:2(0) ack 1601
+   +0 read(4, ..., 1600) = 1600
+
+// Now silence: the wait ends 60 s after the last segment (0.04 s of them are the delayed acknowledgement above).
++59.96 > R. 2:2(0) ack 1601

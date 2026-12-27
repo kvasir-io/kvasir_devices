@@ -1,0 +1,21 @@
+// close() while received data is still unread: "If such a host issues a CLOSE call while received data is still
+// pending in TCP, or if new data is received after CLOSE is called, its TCP SHOULD send a RST to show that data was
+// lost" (RFC 9293 section 3.6.1, SHLD-3; RFC 1122 section 4.2.2.13). The RST acknowledges what was received;
+// it carries no timestamp, asked of every segment but it (RFC 7323 section 3.2).
+--tcp_ts_tick_usecs=1000
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 30000 <mss 1300,sackOK,TS val 300 ecr 0>
+   +0 > S. 0:0(0) ack 1 <mss 1460,sackOK,TS val 10 ecr 300>
+ +.03 < . 1:1(0) ack 1 win 30000 <nop,nop,TS val 330 ecr 10>
+   +0 accept(3, ..., ...) = 4
+
+// 500 octets nobody reads, acknowledged after the delayed-ACK time (40 ms).
+   +0 < P. 1:501(500) ack 1 win 30000 <nop,nop,TS val 331 ecr 10>
+ +.04 > . 1:1(0) ack 501 <nop,nop,TS val 80 ecr 331>
+
+ +.50 close(4) = 0
+   +0 > R. 1:1(0) ack 501

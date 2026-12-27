@@ -34,16 +34,16 @@
 ///     I2c::turn();         // the bus behavior's own turn: every loop turn, as ever
 ///     rail.turn(bus);      // once per loop turn, INSTEAD of bus.turn()
 ///
-/// It starts with the rail off for `OffTime` (so a warm reset of the controller is a cold
-/// start of the parts), switches it on, waits `SettleTime`, and from then on runs
+/// It starts with the rail off for `offTime` (so a warm reset of the controller is a cold
+/// start of the parts), switches it on, waits `settleTime`, and from then on runs
 /// `bus.turn()`. When a part has been absent (Device::absent(): parked after NAKs in a
-/// row, Presence.hpp) for `AbsentBeforeCycle`, the rail is cycled and `bus.restart()` starts
+/// row, Presence.hpp) for `absentBeforeCycle`, the rail is cycled and `bus.restart()` starts
 /// every device over, since every part lost what it was configured to.
 ///
 /// A part that is not fitted, or is dead, stays absent through the cycle. It must not take
 /// the others down every few seconds for ever, so the wait before the next cycle doubles
-/// with each one that did not bring everything back, from `AbsentBeforeCycle` up to
-/// `CycleIntervalMax`; it is `AbsentBeforeCycle` again once every part answers.
+/// with each one that did not bring everything back, from `absentBeforeCycle` up to
+/// `cycleIntervalMax`; it is `absentBeforeCycle` again once every part answers.
 ///
 /// While the rail is off or settling nothing is put on the bus: bus.turn() is not run.
 /// The bus behavior's turn() has to keep running all the same -- it owns the timeout of
@@ -57,7 +57,7 @@
 ///         static void abandonBus() { I2c::reset(); }   // drop the queue, reset the peripheral
 ///
 /// which is called after restart() and before off(). Without it the cycle relies on the
-/// behavior's own timeout being over before the rail is back -- keep OffTime above it (the
+/// behavior's own timeout being over before the rail is back -- keep offTime above it (the
 /// SAM's Sercom_I2CQueued gives a transfer 100 ms).
 ///
 /// Two things the rail takes for granted about the board and the Bus:
@@ -76,7 +76,7 @@ struct PowerRailDefaults {
     /// How long the rail stays off: long enough for the parts' decoupling to discharge
     /// through whatever load there is, which no data sheet of a part can say.
     static constexpr auto offTime = std::chrono::milliseconds{500};
-    /// From switching the rail on to the first transaction. The parts' own StartupDelay
+    /// From switching the rail on to the first transaction. The parts' own startupDelay
     /// comes on top, per device.
     static constexpr auto settleTime = std::chrono::milliseconds{100};
     /// A part has to be absent for this long before the rail is cycled for it. Longer than
@@ -236,7 +236,7 @@ private:
             return Due::no;
         }
         if(now - *absentSince_ < interval_) { return Due::no; }
-        // Doubled without overflowing, whatever CycleIntervalMax a Config declares.
+        // Doubled without overflowing, whatever cycleIntervalMax a Config declares.
         interval_ = Kvasir::doubledUpTo(interval_, cycleIntervalMax);
         return Due::absent;
     }

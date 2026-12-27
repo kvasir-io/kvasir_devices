@@ -23,7 +23,7 @@ namespace Kvasir::I2C {
 /// nothing on the bus, and the engine replays all three after a reset of the part by itself.
 ///
 /// The current and brightness are set from the constructor, so the first bring-up writes them in
-/// place of the description's Initial zeros instead of after them. What the engine does not
+/// place of the description's `initial` zeros instead of after them. What the engine does not
 /// replay is CLRERR: the part comes up with every channel in PWM mode and IREF at zero -- an
 /// output that is on and passes no current, an open circuit to the detector -- so MODE2's ERROR
 /// is latched before the application has said anything. With `clearErrorsAfter` non-zero, one
@@ -148,7 +148,7 @@ namespace SegmentBackendsDetail {
 
 /// Output lines on an I2C port expander's pins, line n the expander's pin n. The display owns
 /// the output register (and, on a part that has one, the direction register): the lines the
-/// glass uses become outputs, every other pin keeps the register's Initial value -- high on a
+/// glass uses become outputs, every other pin keeps the register's `initial` value -- high on a
 /// PCF8574, which is its input state; an input on the others.
 template<typename DeviceT>
     requires SegmentBackendsDetail::PortExpander<typename DeviceT::Chip>

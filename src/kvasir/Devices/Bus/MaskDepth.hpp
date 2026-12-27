@@ -11,6 +11,8 @@
 // before the outermost mask has taken effect sees a section open and leaves the line alone, and one between the read
 // and the write of the depth runs a balanced pair of its own. An object, owned by its bus core (an `inline static`
 // member of that core): two buses of one shape are two cores, so two depths.
+#include "kvasir/Util/attributes.hpp"
+
 #include <atomic>
 #include <cstdint>
 
@@ -18,6 +20,7 @@ namespace Kvasir::Bus {
 template<typename Hw>
 class MaskDepth {
 public:
+    [[KVASIR_WARM_FUNC]]
     void lock() {
         if(depth_++ == 0) {
             std::atomic_signal_fence(std::memory_order_seq_cst);
@@ -25,6 +28,7 @@ public:
         }
     }
 
+    [[KVASIR_WARM_FUNC]]
     void unlock() {
         std::atomic_signal_fence(std::memory_order_seq_cst);
         if(--depth_ == 0) { Hw::unmask(); }

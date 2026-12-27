@@ -213,7 +213,7 @@ namespace Kvasir { namespace SPI { namespace Ltc2400 {
     ///   HIGH again - the 32nd SCK falling edge starts the next conversion and SDO shows EOC = 1
     ///   (md:457, :590). A MISO that stays low (no part, floating low) is caught there; one that
     ///   floats high never shows a result and times out (2 x the longest conversion).
-    /// - Any failure takes CS high for RetryDelay: during the data output that aborts it and starts
+    /// - Any failure takes CS high for retryDelay: during the data output that aborts it and starts
     ///   a new conversion (md:317, :574), during a conversion it does nothing; then CS goes
     ///   low again with SCK idle low, which also re-selects the external SCK mode (md:542).
     ///
@@ -249,7 +249,7 @@ namespace Kvasir { namespace SPI { namespace Ltc2400 {
         /// Frames this part cannot send (Decoded::Kind::invalid / notReady after SDO was low).
         [[nodiscard]] std::uint32_t invalid() const { return invalid_; }
 
-        /// No result within Timeout of CS going low or the last frame.
+        /// No result within `timeout` of CS going low or the last frame.
         [[nodiscard]] std::uint32_t timeouts() const { return timeouts_; }
 
         /// SDO still low after a frame: MISO stuck or floating low.

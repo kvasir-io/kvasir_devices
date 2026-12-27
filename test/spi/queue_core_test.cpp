@@ -549,6 +549,52 @@ void polledCompletion() {
     checkEq(Polled::refused(), 3U, "each counted");
 }
 
+void polledLook() {
+    testCase("pollCompletion(): turn()'s look alone, counting the ends the looks found");
+    fresh();
+    Polled::reset();
+    results.clear();
+    auto const idle = Polled::pollCompletion();
+    checkEq(Polled::pollCompletion(), idle, "an idle bus: nothing found, the count stays");
+    std::array<std::byte, 1> cmd{std::byte{0x80}};
+    Polled::submit(Polled::RequestT{.lines    = Device<1>::lines,
+                                    .command  = cmd,
+                                    .rx       = std::span{rxBuf}.first(3),
+                                    .callback = recordAs(1)});
+    check(Polled::pollCompletion() == idle && results.empty(),
+          "a part still on the wire: nothing found");
+    PolledHw::doneOnWire = true;
+    checkEq(Polled::pollCompletion(), idle + 1, "the command part's end is found, and counted");
+    check(results.empty() && Device<1>::low() && FakeHw::last.frames == 3,
+          "  ... and the data part is on the wire");
+    checkEq(Polled::pollCompletion(), idle + 1, "  ... not over yet: nothing found");
+    PolledHw::doneOnWire = true;
+    Polled::turn();
+    check(results.size() == 1 && results[0].second == Outcome::ok && !Device<1>::low(),
+          "turn()'s look finds the request's end: the request is done, CS released");
+    checkEq(Polled::pollCompletion(),
+            idle + 2,
+            "  ... and that end is counted too, for the next look to see");
+    checkEq(Polled::pollCompletion(), idle + 2, "and after it nothing");
+
+    Polled::submit(Polled::RequestT{.lines    = Device<1>::lines,
+                                    .tx       = std::span{txBuf}.first(2),
+                                    .callback = recordAs(2)});
+    Polled::submit(Polled::RequestT{.lines    = Device<2>::lines,
+                                    .tx       = std::span{txBuf}.first(2),
+                                    .callback = recordAs(3)});
+    PolledHw::doneOnWire = true;
+    check(Polled::pollCompletion() == idle + 3 && results.size() == 2 && Device<2>::low(),
+          "the end of one request is found, and the next goes out");
+    PolledHw::doneOnWire = true;
+    check(Polled::pollCompletion() == idle + 4 && results.size() == 3 && !Device<2>::low(),
+          "  ... whose end the next look finds");
+
+    static_assert(Polled::endsFoundByLook && !Core::endsFoundByLook,
+                  "only a block with no completion interrupt has a look: where the interrupt finds "
+                  "the end, nothing");
+}
+
 /// A policy with the FIFO path (QueueHw.hpp `transferPolled`): the core runs short requests on an idle bus through
 /// it inside submit(). The fake loops MOSI back to MISO; `fifoOk` false is a block whose frames stopped moving.
 struct FifoHw : FakeHw {
@@ -1153,6 +1199,7 @@ int main() {
     wireTime();
     latency();
     polledCompletion();
+    polledLook();
     polledShortTransfer();
     polledOnlyWhenItWouldStartAtOnce();
     polledHoldAndCommand();

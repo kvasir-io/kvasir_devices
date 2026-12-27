@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp-5355-28",
+    "description": "udp-5355, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e0000fc02000000100208004500003576620000ff11277ecb0071dae00000fc14eb14eb0021aa60adef000000010000000000000773746174696f6e0000ff0001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-5355-29",
+    "description": "udp-5355, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e0000fc020000001002080045000035766f0000ff112771cb0071dae00000fc14eb14eb0021aa60adef000000010000000000000773746174696f6e0000ff0001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-5355-30",
+    "description": "udp-5355, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e0000fc02000000100208004500003576870000ff112759cb0071dae00000fc14eb14eb0021aa60adef000000010000000000000773746174696f6e0000ff0001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

@@ -147,7 +147,7 @@ struct Eeprom24aa025e48 {
     };
 
     /// The memory interface every memory description shares: `request<Block>` reads,
-    /// `rewrite<Write>` writes, in chunks, not across a WritePageBytes boundary (0: no pages).
+    /// `rewrite<Write>` writes, in chunks, not across a writePageBytes boundary (0: no pages).
     using Write                                  = Page;
     static constexpr std::size_t writableBytes   = userAreaBytes;
     static constexpr std::size_t readChunkBytes  = ChunkBytes;

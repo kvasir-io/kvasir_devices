@@ -21,7 +21,7 @@ struct DeferBinding {};
 namespace Kvasir::Engine::Detail {
 
 /// What some device of a set has, so the engine's path for it is left out of a set where none
-/// has it (Engine::AnyGate / AnyReset). Part of the set's type: two Buses with the same chips but
+/// has it (Engine's anyGate_() / anyReset_()). Part of the set's type: two Buses with the same chips but
 /// one of them behind a switch are two sets.
 struct SetFlags {
     bool anyGate  = true;
@@ -150,7 +150,7 @@ struct SetOps {
     /// verify paths fold on (Engine::verifyDue_).
     static constexpr bool verifyNeeded
       = []<typename... Cs>(List<Cs...>) { return (Cs::needsVerify || ...); }(Cores{});
-    /// No chip of the set has an Initial: scheduleWrites never applies one.
+    /// No chip of the set has an `initial`: scheduleWrites never applies one.
     static constexpr bool initialNeeded
       = []<typename... Cs>(List<Cs...>) { return (Cs::needsInitial || ...); }(Cores{});
 
@@ -169,7 +169,7 @@ struct SetOps {
     }
 
     // Every hook and constant of the one list (Hooks.hpp). The read-back and bring-up hooks (verifySlot,
-    // encodeForVerify, verifyMatches, applyInitial) are called only for a group that verifies or has an Initial,
+    // encodeForVerify, verifyMatches, applyInitial) are called only for a group that verifies or has an `initial`,
     // which a chip's WriteGroupInfo says; the null entries of a chip without one are in its writeOpsTable, behind
     // that check (Engine::startVerifyGroup, finishVerify, scheduleWrites).
 #define KVASIR_SET_FROM_LIST_HOOK(name, Result, Params) KVASIR_SET_HOOK(name, Result)

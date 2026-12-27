@@ -13,7 +13,7 @@
 /// register a write group owns, and the identification register a bring-up reads first.
 namespace Kvasir::Engine::Groups {
 
-/// A one-byte register the application writes. No Initial: the part keeps what it came up with
+/// A one-byte register the application writes. No `initial`: the part keeps what it came up with
 /// until something is set, and a value set is put back after a later bring-up.
 template<std::uint16_t Reg>
 struct Byte {
@@ -63,13 +63,13 @@ struct WordLe {
     }
 };
 
-/// An InitialByte read back `Timing::VerifyDelay` after every write and every
-/// `Timing::VerifyInterval` after that, and written again when it does not match (Device.hpp's
+/// An InitialByte read back `Timing::verifyDelay` after every write and every
+/// `Timing::verifyInterval` after that, and written again when it does not match (Device.hpp's
 /// verify). Both are std::chrono durations:
 ///
 ///     struct Checked {
-///         static constexpr std::chrono::milliseconds VerifyDelay{100};
-///         static constexpr std::chrono::milliseconds VerifyInterval{1000};
+///         static constexpr std::chrono::milliseconds verifyDelay{100};
+///         static constexpr std::chrono::milliseconds verifyInterval{1000};
 ///     };
 ///     using Enable = Groups::VerifiedByte<0x80, 0x00, Checked>;
 template<std::uint16_t Reg, std::uint8_t Init, typename Timing>
@@ -96,7 +96,7 @@ struct LimitsReadBack<Timing> {
 };
 
 /// The State of a description that publishes its identity register and nothing else: filled by its
-/// `identified()` hook from what the engine read for the description's `Identity` (Device.hpp).
+/// `identified()` hook from what the engine read for the description's `identity` (Device.hpp).
 struct DeviceId {
     std::uint16_t deviceId{};
 };

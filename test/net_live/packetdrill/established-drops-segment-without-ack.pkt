@@ -1,0 +1,28 @@
+// In a synchronized state a segment must carry the ACK bit: RFC 9293 section 3.10.7.4, fifth step: "if the ACK bit
+// is off, drop the segment and return". Its text is not delivered (the receive queue stays empty) and nothing is
+// sent for it - its acknowledgement field is 0, and a segment judged that far would be taken as an acknowledgement
+// from more than a window ago and answered with a challenge ACK (RFC 5961 section 5.2), which the script would see.
+// Linux drops it before any of that too (tcp_rcv_established, net/ipv4/tcp_input.c, v6.12: "!th->ack && !th->rst &&
+// !th->syn"). The same text with the ACK bit is taken and acknowledged after the delayed-ACK time (40 ms).
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 30000 <mss 1300,nop,nop,sackOK>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 30000
+   +0 accept(3, ..., ...) = 4
+
+// No flags at all: dropped, nothing queued, no answer.
+ +.02 < - 1:701(700) win 30000
+   +0 ioctl(4, SIOCINQ, [0]) = 0
+
+// PSH alone (still no ACK): dropped as well.
+ +.02 < P 1:701(700) win 30000
+   +0 ioctl(4, SIOCINQ, [0]) = 0
+
+// With the ACK bit: queued, acknowledged.
+ +.02 < . 1:701(700) ack 1 win 30000
+   +0 ioctl(4, SIOCINQ, [700]) = 0
+ +.04 > . 1:1(0) ack 701

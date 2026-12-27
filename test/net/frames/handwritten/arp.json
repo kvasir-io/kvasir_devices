@@ -1,0 +1,46 @@
+[
+  {
+    "name": "arp-request-for-us",
+    "description": "The peer asks who has 198.51.100.65. RFC 826: this must be answered, with no prior state.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441",
+    "expect": {
+      "malformed": false,
+      "replies": 1,
+      "reply": {
+        "etherType": "0x0806",
+        "arpOpcode": "2",
+        "minLength": 42
+      }
+    }
+  },
+  {
+    "name": "arp-request-for-another-host",
+    "description": "The same request for an address that is not ours. Answering it would be ARP spoofing.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336463",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "arp-reply-unsolicited",
+    "description": "A gratuitous reply. It may update a cache but must not be answered.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208060001080006040002020000000002c6336401deadbeef0001c6336441",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    }
+  },
+  {
+    "name": "arp-payload-truncated",
+    "description": "An ARP frame whose payload stops in the middle of the sender address.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "ffffffffffff02000000000208060001080006040001020000000002",
+    "expect": {
+      "replies": 0
+    }
+  }
+]

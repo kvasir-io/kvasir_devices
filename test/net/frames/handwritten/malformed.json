@@ -1,0 +1,113 @@
+[
+  {
+    "name": "ethernet-shorter-than-a-header",
+    "description": "Thirteen bytes. There is not enough here to say what it even claims to be.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv4-version-nibble-is-five",
+    "description": "EtherType says IPv4, the version nibble says 5.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208005500003c12340000400153f8c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv4-ihl-below-minimum",
+    "description": "An IHL of 3 words: the header does not fit inside itself.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004300003c12340000400153f8c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv4-total-length-impossible",
+    "description": "A total length of 65535 in a 74-byte frame - the classic buffer-overread bait.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500ffff12340000400113e4c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv4-total-length-below-header",
+    "description": "A total length shorter than the header it describes.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500000812340000400113e4c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv4-header-checksum-wrong",
+    "description": "A well-formed packet whose header checksum does not verify.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500003c1234000040016ce4c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv6-payload-length-impossible",
+    "description": "IPv6 claiming a 65535-byte payload in a 78-byte frame.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000286dd60000000ffff3a40fe80000000000000000000fffe000002fe80000000000000dcadbefffeef0001000000000000000000000000000000000000000000000000",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv6-version-nibble-is-five",
+    "description": "EtherType says IPv6, the version nibble says 5.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000286dd5000000000183a40fe80000000000000000000fffe000002fe80000000000000dcadbefffeef0001000000000000000000000000000000000000000000000000",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv6-extension-header-runs-past-the-packet",
+    "description": "A hop-by-hop header whose length reaches beyond the payload.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000286dd6000000000080040fe80000000000000000000fffe000002fe80000000000000dcadbefffeef00013aff000000000000",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    }
+  },
+  {
+    "name": "ipv6-hop-by-hop-length-truncates-to-zero",
+    "description": "A hop-by-hop header whose own next-header field names hop-by-hop again, with a length of 31. (31 + 1) * 8 is 256, which is zero in a byte - and the extension-header walk used to hold that length in a std::uint8_t, so the offset never advanced and the loop read these same two bytes for ever. This one 62-byte frame, from any host on the link, hung the device permanently. Keep this case.",
+    "origin": "hand-written reproducer for a bug the corpus found",
+    "frame": "deadbeef000102000000000286dd6000000000080040fe80000000000000000000fffe000002fe80000000000000dcadbefffeef0001001f000000000000",
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    },
+    "mutate": false
+  }
+]

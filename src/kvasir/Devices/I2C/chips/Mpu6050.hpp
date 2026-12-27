@@ -109,6 +109,9 @@ struct Mpu6050x {
 
     struct Motion {
         static constexpr auto period = std::chrono::milliseconds{20};
+        /// It converts by itself at 100 Hz: this long without a new frame is a part that lost its mode, and
+        /// it is started again. After a dip of its supply it sleeps (MPU6050_RegMap.md:286).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// So the frames that said nothing new are counted (unchanged<Motion>()).
         static constexpr bool timestamped = true;
 

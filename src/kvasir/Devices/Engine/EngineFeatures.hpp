@@ -4,7 +4,7 @@
 /// Engine.hpp BusPort): a feature that is off costs no RAM in any device's state and no code in
 /// the engine.
 ///
-/// A bus says what it wants with a `static constexpr EngineFeatures Features` member; a bus that
+/// A bus says what it wants with a `static constexpr EngineFeatures features` member; a bus that
 /// has none gets the defaults. A driver from a chip package is given one with WithFeatures:
 ///
 ///     using I2c1 = Kvasir::Engine::WithFeatures<HW::I2cDriver<...>, {.switchable = true}>;
@@ -30,7 +30,7 @@ struct EngineFeatures {
     /// inFlightTimeoutMs). Off for a bus whose driver has a timeout of its own.
     bool inFlightNet = true;
     /// The bus completion time of every sample, read in the interrupt: stamp<G>() and
-    /// takeGaps<G>() for a group that says Timestamped (TouchController reads it).
+    /// takeGaps<G>() for a group that says timestamped (TouchController reads it).
     bool timestamps = true;
     /// The counters a firmware reports from: samples(), rejected(), writes(), errors(),
     /// turns(), unidentified() - and the numbers in logHealth's line. Nothing in the engine

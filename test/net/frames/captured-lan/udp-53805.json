@@ -1,0 +1,24 @@
+[
+  {
+    "name": "lan-udp-53805-31",
+    "description": "udp-53805, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "ffffffffffff020000001007080045000028ec020000401151e1cb0071e1ffffffffd22dd22d001463e74e4558550200020000001007000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-53805-32",
+    "description": "udp-53805, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "ffffffffffff020000001007080045000028ec140000401151cfcb0071e1ffffffffd22dd22d001463e74e4558550200020000001007000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

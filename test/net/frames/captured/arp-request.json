@@ -1,0 +1,30 @@
+[
+  {
+    "name": "arp-request-1",
+    "description": "arp-request, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "ffffffffffffdeadbeef000108060001080006040001deadbeef0001c6336441000000000000c6336401000000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "arp-request-2",
+    "description": "arp-request, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false,
+      "replies": 1,
+      "reply": {
+        "etherType": "0x0806",
+        "arpOpcode": "2"
+      }
+    }
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "name": "lan-icmpv6-router-advertisement-14",
+    "description": "icmpv6-router-advertisement, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "33330000000102000000100986dd6000000000683afffe80000000000000000000fffe001009ff0200000000000000000000000000018600b5b9400807080000000000000000030440c000015180000038400000000020010db80000000100000000000000001903000000000258fe80000000000000000000fffe0010091f030000000002580b6c6f63616c646f6d61696e000000000101020000001009",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

@@ -1,0 +1,15 @@
+// close() while the handshake is in SYN-SENT: "Delete the TCB and return 'error: closing' responses to any queued
+// SENDs, or RECEIVEs" (RFC 9293 section 3.10.4, CLOSE call, SYN-SENT STATE) - nothing goes on the wire then, no FIN
+// (there is no connection to finish) and no RST. A SYN-ACK that arrives afterwards finds no connection; it carries
+// an ACK, so the answer is <SEQ=SEG.ACK><CTL=RST> (RFC 9293 section 3.10.7.1, CLOSED STATE).
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 fcntl(3, F_SETFL, O_RDWR|O_NONBLOCK) = 0
+   +0 connect(3, ..., ...) = -1 EINPROGRESS (Operation now in progress)
+   +0 > S 0:0(0) <...>
+
+ +.05 close(3) = 0
+
+// Had anything left at close(), packetdrill would report it here as an unexpected packet.
+ +.15 < S. 0:0(0) ack 1 win 16384 <mss 1400>
+   +0 > R 1:1(0)

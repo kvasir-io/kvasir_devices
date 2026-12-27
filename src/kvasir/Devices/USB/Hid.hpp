@@ -20,8 +20,8 @@
 /// What the device is comes from a traits struct of the application's:
 ///
 ///     struct Knob {
-///         static constexpr auto ReportDescriptor = std::to_array<std::uint8_t>({0x06, ...});
-///         static constexpr std::size_t  InputReportSize = 8;    // the largest, id byte included
+///         static constexpr auto reportDescriptor = std::to_array<std::uint8_t>({0x06, ...});
+///         static constexpr std::size_t  inputReportSize = 8;    // the largest, id byte included
 ///         static constexpr std::uint8_t pollIntervalMs  = 10;   // optional, 10
 ///
 ///         // optional: the host wrote an output or feature report (type 2 or 3). From the USB

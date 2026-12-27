@@ -32,7 +32,7 @@
 /// `Link::offline`; latest() keeps the last sample, valid() is false, what the application
 /// sets stays owed and a request<G>() stays pending. When the bridge is `on` again the device
 /// goes on by itself, the way the bridge's `whileOff` says: brought up from the start
-/// (`unpowered`: StartupDelay, the identity, Init, every owned write group sent again,
+/// (`unpowered`: startupDelay, the identity, Init, every owned write group sent again,
 /// bringUps() steps) or carrying on where it was (`disconnected`).
 ///
 /// A bridge description is a type with static members:
@@ -269,7 +269,7 @@ public:
     static constexpr bool partDriven = Detail::PartDrivenBridge<B>;
     static constexpr auto settle     = Detail::bridgeSettle<B>();
 
-    /// Switch it on: the parts talk after `Settle`. Taken back by off() at any time. A
+    /// Switch it on: the parts talk after `settle`. Taken back by off() at any time. A
     /// switched bridge is enabled by it: from now on the engine switches it as its parts ask.
     void on()
         requires driven
@@ -333,7 +333,7 @@ public:
         if constexpr(partDriven) { partTurn_(); }
 
         // What the state machine follows. Manual: what is wanted of it. Switched: on for the
-        // parts that ask, left on while nobody else wants the wire (switching costs a Settle),
+        // parts that ask, left on while nobody else wants the wire (switching costs a `settle`),
         // off for another bridge of the group or a part in front that does.
         bool wanted = this->enabled();
         if constexpr(switched) {
@@ -365,7 +365,7 @@ public:
                 drive_(false);
                 this->setState(BridgeState::off);
             } else if(!driven_()) {
-                until_ = now + settle;   // Settle runs from the enable reaching the bridge
+                until_ = now + settle;   // `settle` runs from the enable reaching the bridge
             } else if(now > until_) {
                 this->setState(BridgeState::on);
                 servedAt_ = now;
@@ -634,7 +634,7 @@ struct SensedBridge {
 /// The write goes through the engine like any other, so the parts behind the bridge wait for
 /// it; and when the expander is brought up again the bridge counts as having been off.
 /// Nothing is driven before the expander's first bring-up, so until then the enable is what
-/// the expander's reset and the write group's `Initial` make it: choose them to mean "off".
+/// the expander's reset and the write group's `initial` make it: choose them to mean "off".
 template<typename PartT, typename W, auto Mask, BridgePolarity P = BridgePolarity::activeHigh>
 struct PartBridge {
     using Part = PartT;

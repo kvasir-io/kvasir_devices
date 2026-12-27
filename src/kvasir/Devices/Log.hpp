@@ -30,6 +30,9 @@ int unloggedLine(Args const&...);
 #ifndef UC_LOG_E
     #define UC_LOG_E(...) static_cast<void>(sizeof(::Kvasir::Detail::unloggedLine(__VA_ARGS__)))
 #endif
+#ifndef UC_LOG_T
+    #define UC_LOG_T(...) static_cast<void>(sizeof(::Kvasir::Detail::unloggedLine(__VA_ARGS__)))
+#endif
 // uc_log's scoped settings (uc_log/LogEnv.hpp); nothing where uc_log is not there. The drivers'
 // log modules need no declaration: uc_log derives each line's from the scope of its function
 // (Kvasir::I2C::Bus<...>::run -> "i2c.bus", Kvasir::Engine::Detail::logUp -> "engine").

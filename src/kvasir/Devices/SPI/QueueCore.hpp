@@ -2,9 +2,9 @@
 // The chip-independent half of a queued SPI master for any SPI block with DMA both ways; the chip
 // packages' SPIQueued / Sercom_SPIQueued are this core over a hardware policy.
 //
-// Contexts: submit(), releaseHold(), turn(), reset() and takeLatency() may be called from the
+// Contexts: submit(), releaseHold(), turn(), pollCompletion(), reset() and takeLatency() may be called from the
 // main loop, a callback or any interrupt; each runs under the policy's mask, depth-counted (Bus/MaskDepth.hpp). A
-// callback runs where the completion is found (DMA interrupt on the RP, turn() on the SAM), from
+// callback runs where the completion is found (DMA interrupt on the RP, turn() or pollCompletion() on the SAM), from
 // a copy of itself, and may submit(), releaseHold() or reset(); what it submits starts after it.
 //
 // The polled path: a policy with `transferPolled()` (QueueHw.hpp) moves a SHORT request - wire time at most
@@ -28,6 +28,7 @@
 #include "kvasir/Log/RateLimiter.hpp"
 #include "kvasir/Util/Config.hpp"
 #include "kvasir/Util/StaticFunction.hpp"
+#include "kvasir/Util/attributes.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -294,13 +295,32 @@ namespace Kvasir { namespace SPI {
             mask_.unlock();
         }
 
+        /// Nothing but a look finds a transfer's end: a policy with no completion interrupt (`Hw::poll()`, the SAM
+        /// DMAC). A transfer that ended while nobody looked still reads as on the wire, however long ago it ended.
+        static constexpr bool endsFoundByLook = requires { Hw::poll(); };
+
+        /// The look for a transfer's end that turn() starts with, alone; only where endsFoundByLook (elsewhere the
+        /// interrupt finds the end when it comes). Returns how many ends the looks - this one, turn()'s, anybody's -
+        /// have found so far, wrapping: one that ends a command part puts the data part on the wire, one that ends a
+        /// request the next request. A caller that compares it with the count of its own last look knows a part went
+        /// on the wire since, at a look it may not have taken (the turn() at the end of a loop gap).
+        [[nodiscard]] static std::uint32_t pollCompletion()
+            requires(endsFoundByLook)
+        {
+            mask_.lock();
+            bool const          onWire = active_;
+            std::uint32_t const part   = generation_;
+            Hw::poll();
+            // An end starts the next part or request (a new generation), or leaves the bus idle.
+            if(onWire && (!active_ || generation_ != part)) { ++endsFound_; }
+            auto const found = endsFound_;
+            mask_.unlock();
+            return found;
+        }
+
         /// Once per main-loop turn: timeouts, dead-bus watchdog, held-back fault lines.
         static void turn() {
-            if constexpr(requires { Hw::poll(); }) {
-                mask_.lock();
-                Hw::poll();
-                mask_.unlock();
-            }
+            if constexpr(endsFoundByLook) { (void)pollCompletion(); }
             auto const now = Clock::now();
 
             mask_.lock();
@@ -468,6 +488,7 @@ namespace Kvasir { namespace SPI {
         }
 
         /// The policy's RX completion; `gen` from start(), a stale one is dropped.
+        [[KVASIR_WARM_FUNC]]
         static void complete(std::uint32_t gen,
                              bool          overrun) {
             mask_.lock();
@@ -550,6 +571,8 @@ namespace Kvasir { namespace SPI {
         inline static tp                           holdDeadline_{};
         inline static std::chrono::microseconds    expected_{};
         inline static std::uint32_t                frames_{};
+        // the ends looks found (pollCompletion), wrapping
+        inline static std::uint32_t endsFound_{};
         // only odr-used (so only defined) on a tracked queue
         inline static std::uint16_t ticketCounter_{};
 
@@ -597,6 +620,7 @@ namespace Kvasir { namespace SPI {
               std::chrono::duration_cast<std::chrono::microseconds>(now - startedAt_).count());
         }
 
+        [[KVASIR_WARM_FUNC]]
         static Entry entryOf_(RequestT const& r) {
             Entry e{.request = r};
             if constexpr(features.latency) { e.queuedAt = Clock::now(); }
@@ -614,6 +638,7 @@ namespace Kvasir { namespace SPI {
             };
         }
 
+        [[KVASIR_WARM_FUNC]]
         static bool hasData_(RequestT const& r) {
             return r.repeat != 0 || !r.tx.empty() || !r.rx.empty();
         }
@@ -627,7 +652,10 @@ namespace Kvasir { namespace SPI {
                             .wide        = false};
         }
 
-        static Transfer transferOf_(RequestT const& r) { return resolve_(r); }
+        [[KVASIR_WARM_FUNC]]
+        static Transfer transferOf_(RequestT const& r) {
+            return resolve_(r);
+        }
 
         /// transferOf_()'s body; inlined into the polled path, which takes it once per request.
         [[gnu::always_inline]] static Transfer resolve_(RequestT const& r) {
@@ -649,6 +677,7 @@ namespace Kvasir { namespace SPI {
         }
 
         /// Under the lock. Does nothing inside a callback: its submits start after it.
+        [[KVASIR_WARM_FUNC]]
         static void tryStart_() {
             if(active_ || resetting_ || inv_.inCallback()) { return; }
             bool continuation = false;
@@ -810,6 +839,7 @@ namespace Kvasir { namespace SPI {
             startPhase_(t, r.setup.usPerBitQ10, now);
         }
 
+        [[KVASIR_WARM_FUNC]]
         static void startPhase_(Transfer const& t,
                                 std::uint32_t   usPerBit,
                                 tp              now) {
@@ -821,6 +851,7 @@ namespace Kvasir { namespace SPI {
             Hw::start(t, generation_, &complete);
         }
 
+        [[KVASIR_WARM_FUNC]]
         static void finish_(Result result) {
             active_        = false;
             auto const& r  = current_.request;

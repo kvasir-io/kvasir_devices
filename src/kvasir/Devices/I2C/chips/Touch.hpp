@@ -210,7 +210,7 @@ namespace TouchDetail {
             if(data.u8(6) != ack) { return {Frame::noFinger, 0, 0, 0}; }
             auto const count = static_cast<std::size_t>(data.u8(5) & 0x7FU);
             if(count == 0) { return {Frame::noFinger, 0, 0, 0}; }
-            // the count field is four bits; the vendor clamps what it reports to 2, as MaxPoints
+            // the count field is four bits; the vendor clamps what it reports to 2, as maxPoints
             // does below
             if(count > 0x0F) { return {Frame::malformed, 0, 0, 0}; }
             if((data.u8(0) & 0x0FU) != touching) { return {Frame::noFinger, 0, 0, 0}; }
@@ -297,7 +297,7 @@ namespace TouchDetail {
     /// - Address: the chip samples INT while RST rises: low gives 0x5D, high gives 0x14. The
     ///   driver cannot drive INT (the pin is the application's GPIO interrupt), so the pad's
     ///   pull decides: a pull-down in the pin configuration gives 0x5D (the default here), a
-    ///   pull-up gives 0x14, and the config's `Address` has to say which. The level must be
+    ///   pull-up gives 0x14, and the config's `address` has to say which. The level must be
     ///   stable before RST rises, which a pull is.
     /// - Reset: RST low 10 ms, then 50 ms (esp-bsp: 10 + 50 + 10).
     /// - Identification: 8140 product id, four ASCII bytes ("911"), 8144 firmware version
@@ -380,7 +380,7 @@ namespace TouchDetail {
 ///     be counted as one -- also `unchanged()`.
 ///
 /// `Cfg` may set `heldPoll` and `idlePoll` (TouchDetail::PollDefaults), and -- through the
-/// engine's Config, which is the same type -- `Address`, for the GT911's INT strap.
+/// engine's Config, which is the same type -- `address`, for the GT911's INT strap.
 template<TouchDetail::Controller Ctrl, typename Cfg = TouchDetail::PollDefaults>
 struct TouchPanel {
     using Controller = Ctrl;

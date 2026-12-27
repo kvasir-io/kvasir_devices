@@ -368,7 +368,7 @@ namespace FeaturesTest {
     using OpsT   = D::Ops<D::PortOf<FakeBus>, FakeClock>;
     using KnobsT = D::DeviceKnobs<D::PortOf<FakeBus>, FakeClock>;
     using DevT   = D::DeviceOps<D::PortOf<FakeBus>, FakeClock>;
-    static_assert(sizeof(OpsT) == 296
+    static_assert(sizeof(OpsT) == 304
                     && offsetof(OpsT,
                                 script)
                          == 0
@@ -377,13 +377,13 @@ namespace FeaturesTest {
                          == 128
                     && offsetof(OpsT,
                                 name)
-                         == 272
+                         == 280
                     && offsetof(OpsT,
                                 registerBytes)
-                         == 288
+                         == 296
                     && offsetof(OpsT,
                                 initEmpty)
-                         == 289,
+                         == 297,
                   "the chip table's layout");
     static_assert(sizeof(KnobsT) == 80
                     && offsetof(KnobsT,

@@ -1,0 +1,43 @@
+// What proves a repair lost. RFC 8985 section 6.2, step 5: a segment is lost "if another segment that was sent later
+// has been delivered and the reordering window has passed". The rest of the original flight left before the repair, and
+// its reports keep coming for up to a round trip after it: they say nothing about the repair. Here the first of six
+// segments is lost, the third report sends it again, and the last two reports come while that repair is on its way: it
+// is not sent a third time.
+//
+// The loss detection by time is off by default (TcpFeatures::lossProbe).
+// stack: small
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 30000 <mss 500,sackOK,nop,nop>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.05 < . 1:1(0) ack 1 win 30000
+   +0 accept(3, ..., ...) = 4
+
+// Four segments (the initial window), the first two acknowledged one by one, the others together: a congestion window
+// of at least six.
+   +0 write(4, ..., 2000) = 2000
+   +0 > P. 1:2001(2000) ack 1
+ +.05 < . 1:1(0) ack 501 win 30000
+   +0 < . 1:1(0) ack 1001 win 30000
+   +0 < . 1:1(0) ack 2001 win 30000
+   +0 write(4, ..., 3000) = 3000
+   +0 > P. 2001:5001(3000) ack 1
+
+// The first is lost, the next three are reported: it goes again.
+ +.05 < . 1:1(0) ack 2001 win 30000 <nop,nop,sack 2501:3001>
+   +0 < . 1:1(0) ack 2001 win 30000 <nop,nop,sack 2501:3501>
+   +0 < . 1:1(0) ack 2001 win 30000 <nop,nop,sack 2501:4001>
+   +0 > P. 2001:2501(500) ack 1
+
+// The other two of the same flight, late.
+ +.01 < . 1:1(0) ack 2001 win 30000 <nop,nop,sack 2501:4501>
+ +.01 < . 1:1(0) ack 2001 win 30000 <nop,nop,sack 2501:5001>
+
+// The repair is acknowledged a round trip after it left. Nothing went in between: the next segment is new data.
+ +.03 < . 1:1(0) ack 5001 win 30000
+   +0 write(4, ..., 500) = 500
+   +0 > P. 5001:5501(500) ack 1
+ +.05 < . 1:1(0) ack 5501 win 30000

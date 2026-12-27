@@ -113,7 +113,7 @@ struct Tmp117 {
 
     /// 1.5 ms to load the EEPROM into the register map after power-up; writes during that
     /// window are ignored, so the first thing done here is a read. The same load follows a
-    /// general-call reset at run time, which StartupDelay does not cover, so the configuration
+    /// general-call reset at run time, which startupDelay does not cover, so the configuration
     /// register is read too and a part whose EEPROM_Busy (bit 12) is still set is not brought
     /// up yet: the Config write after the bring-up would be ignored (7.3.1, "Power Up").
     static constexpr auto startupDelay = std::chrono::milliseconds{5};

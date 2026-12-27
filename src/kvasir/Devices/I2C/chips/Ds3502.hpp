@@ -26,7 +26,7 @@ namespace Kvasir::I2C::Chips {
 ///    the datasheet figure) and spends one of a finite number of write cycles.
 ///
 /// So bring-up writes 0x80, ordinary `set<Wiper>` stays volatile, and the non-volatile
-/// default is a separate `Persist` group marked `Transient` -- it is a one-shot command, and
+/// default is a separate `Persist` group marked `transient` -- it is a one-shot command, and
 /// replaying it after a device reset would burn another cycle for nothing. `Mcp4725::Persist`
 /// and `At24cxx::WritePage` get exactly the same treatment.
 template<Ohm EndToEnd = Units::ohm(10000)>

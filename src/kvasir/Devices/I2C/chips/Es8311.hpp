@@ -126,14 +126,14 @@ namespace Es8311Detail {
 /// What an Es8311 is configured with, as a struct a board derives from and overrides:
 ///
 ///     struct Codec : Kvasir::I2C::Chips::Es8311Config {
-///         static constexpr Hertz Mclk       = Units::hertz(12'288'000);
-///         static constexpr Hertz SampleRate = Units::hertz(48'000);
+///         static constexpr Hertz mclk       = Units::hertz(12'288'000);
+///         static constexpr Hertz sampleRate = Units::hertz(48'000);
 ///     };
 ///     using Chip = Kvasir::I2C::Chips::Es8311Codec<Codec>;
 ///
-/// `SampleRate` is the one member that may be left out: it is then `Mclk / 256`, which is
+/// `sampleRate` is the one member that may be left out: it is then `mclk / 256`, which is
 /// the rate the part reaches from that clock without its clock doubler (24 kHz from
-/// 6.144 MHz, 48 kHz from 12.288 MHz). `Addr` is the I2C address the CE pin gives.
+/// 6.144 MHz, 48 kHz from 12.288 MHz). `addr` is the I2C address the CE pin gives.
 struct Es8311Config {
     static constexpr Hertz                    mclk       = Units::hertz(6'144'000);
     static constexpr Es8311Detail::Role       serialRole = Es8311Detail::Role::codecMaster;

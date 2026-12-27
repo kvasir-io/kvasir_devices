@@ -82,7 +82,7 @@ namespace Iis2dulpxDetail {
 /// The part powers up in deep power-down. On I2C the way out is its address alone: the part
 /// NAKs it and starts a power-up of 25 ms at most, after which it acknowledges (3.3.1.1;
 /// SOFT_PD is the SPI way, 3.3.1.2). So the bring-up starts with the WHO_AM_I read, whose NAKs
-/// WakeRetries puts on the wire again until the part is up, then resets, and sets
+/// wakeRetries puts on the wire again until the part is up, then resets, and sets
 /// IF_ADD_INC, HP_EN when the ODR is a high-performance one (CTRL3 bit 2, as ST's
 /// `iis2dulpx_mode_set` sets it for an ODR code with bit 4 set), BDU (CTRL4 bit 5, as ST's
 /// `iis2dulpx_init_set` sets it; it takes effect in the low-power and ultra-low-power modes,
@@ -104,7 +104,7 @@ namespace Iis2dulpxDetail {
 /// is a driver rather than a description; plain acceleration and temperature are cyclic and
 /// belong here.
 ///
-/// The Motion group's period follows from the ODR (OdrPeriod), and from a rate written to
+/// The Motion group's period follows from the ODR (odrPeriod), and from a rate written to
 /// Config at run time too. Config writes CTRL5 only: a run-time change between low-power and
 /// high-performance rates would also need CTRL3's HP_EN, which stays as the bring-up set it.
 template<Iis2dulpxDetail::FullScale Fs      = Iis2dulpxDetail::FullScale::g2,
@@ -206,11 +206,16 @@ struct Iis2dulpx {
 
     struct Motion {
         static constexpr auto period = outputPeriod;
+        /// It converts by itself: this long without a new frame -- eight at the slowest rate, 1.6 Hz -- is a
+        /// part that lost its mode, and it is started again. After a dip of its supply it is in power-down
+        /// (CTRL5 0, IIS2DULPX.md:1450). An application that writes ODR 0 to Config parks the group:
+        /// period<Motion>(0).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// The bus completion of every sample is kept: an accelerometer on a fast period is
         /// the part whose missed ticks are worth counting (Device::takeGaps<Motion>()).
         static constexpr bool timestamped = true;
 
-        /// The rate CTRL5 holds now, which a Config write changes; `Period` is the template's,
+        /// The rate CTRL5 holds now, which a Config write changes; `period` is the template's,
         /// which the bus load and the nominal rates are computed from.
         [[nodiscard]] static constexpr std::chrono::milliseconds periodNow(State const& state) {
             auto const field = static_cast<std::size_t>(state.odr & 0x0FU);

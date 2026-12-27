@@ -5,14 +5,31 @@ if(TARGET kvasir_devices)
 endif()
 
 # Small device drivers on the Kvasir SDK, header-only: sensors, converters, memories, displays and touch controllers on
-# I2C, SPI and 1-Wire. Link-layer drivers (W5500, CYW43, LAN8650) are not part of this library.
+# I2C, SPI and 1-Wire, and the network stack with its link drivers (src/kvasir/Net, docs/Net).
 #
-# Two targets on the same src/ directory, split by usage requirements: - kvasir::bus: the headers the chip drivers build
-# on, the ones Kvasir_SDK tools/layers.toml puts in layer "bus" (queued I2C/SPI cores, line recovery, the USB backend
-# contract, push button, rotary encoder, quadrature decoder, Log.hpp, BusTypes.hpp): kvasir::sdk only, no mp-units.
-# test/headers checks that each of them compiles with nothing more (kvasir_bus_headers, its list read from that table).
-# - kvasir::devices: kvasir::bus + mp-units, everything else (the part drivers, the USB device stack, Quantities.hpp,
-# SPIQueued's Units::Hertz).
+# Three targets on the same src/ directory, split by usage requirements: - kvasir::net: the TCP/IP stack
+# (src/kvasir/Net/*.hpp, namespace Kvasir::Net): the C++ standard library only, no SDK header, no logger (Net/Log.hpp's
+# seam takes uc_log when it is on the include path), and the one link driver that needs no chip: the link over a file
+# descriptor, src/kvasir/Net/drivers/Linux (std and POSIX), which runs the stack as a process. test/headers compiles
+# each of them with nothing but this target. - kvasir::bus: the headers the chip drivers build on, the ones Kvasir_SDK
+# tools/layers.toml puts in layer "bus" (queued I2C/SPI cores, line recovery, the USB backend contract, push button,
+# rotary encoder, quadrature decoder, Log.hpp, BusTypes.hpp): kvasir::sdk only, no mp-units. test/headers checks that
+# each of them compiles with nothing more (kvasir_bus_headers, its list read from that table). - kvasir::devices:
+# kvasir::bus + kvasir::net + mp-units, everything else (the part drivers, the USB device stack, the network link
+# drivers under src/kvasir/Net/drivers - W5500, LAN8650 TC6, CH390, CYW43 -, Quantities.hpp, SPIQueued's Units::Hertz).
+add_library(kvasir_net INTERFACE)
+target_include_directories(kvasir_net INTERFACE src)
+target_compile_features(kvasir_net INTERFACE cxx_std_26)
+add_library(kvasir::net ALIAS kvasir_net)
+
+# kvasir::swd: Serial Wire Debug as a host speaks it (src/kvasir/Swd, namespace Kvasir::Swd): the debug port and memory
+# access port layers on a Phy contract a chip's driver for the two pins (or a simulated target) implements. The C++
+# standard library only, like kvasir::net; test/headers compiles each header with nothing but this target.
+add_library(kvasir_swd INTERFACE)
+target_include_directories(kvasir_swd INTERFACE src)
+target_compile_features(kvasir_swd INTERFACE cxx_std_26)
+add_library(kvasir::swd ALIAS kvasir_swd)
+
 add_library(kvasir_bus INTERFACE)
 target_include_directories(kvasir_bus INTERFACE src)
 # The headers use C++26 (deducing this, concepts, designated initialisers). Declared here so a consumer that forgets to
@@ -25,7 +42,7 @@ target_compile_definitions(kvasir_bus INTERFACE KVASIR_DEVICES=1)
 add_library(kvasir::bus ALIAS kvasir_bus)
 
 add_library(kvasir_devices INTERFACE)
-target_link_libraries(kvasir_devices INTERFACE kvasir_bus)
+target_link_libraries(kvasir_devices INTERFACE kvasir_bus kvasir_net kvasir_swd)
 add_library(kvasir::devices ALIAS kvasir_devices)
 
 # The SDK's headers (RateLimiter, Atomic, Io, ...) and, on a target, uc_log: kvasir::sdk. A firmware has it from
@@ -100,3 +117,7 @@ target_compile_definitions(kvasir_log_units INTERFACE REMOTE_FMT_USE_MP_UNITS=1)
 add_library(kvasir::log_units ALIAS kvasir_log_units)
 
 target_link_libraries(kvasir_devices INTERFACE kvasir::log_units)
+
+# kvasir_cyw43_firmware(): the CYW43439's firmware images for the radio driver (Net/drivers/Cyw43), fetched from the
+# cyw43-driver by what uses the radio (cmake/cyw43_firmware.cmake, docs/Net/NOTICE.md)
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/cyw43_firmware.cmake)

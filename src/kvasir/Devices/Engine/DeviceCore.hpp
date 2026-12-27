@@ -81,6 +81,48 @@ namespace Detail {
         std::uint32_t                disagreements{};
     };
 
+    /// Per read group that states `staleAfter`: how long its runs have brought nothing new.
+    template<bool Enable, typename TP>
+    struct StaleSlot {};
+
+    template<typename TP>
+    struct StaleSlot<true, TP> {
+        TP   since{};      ///< the end of the first run without a new sample (`counting`)
+        bool counting{};   ///< the last run brought nothing new
+        /// The limits passed since the last sample, as far as the doubling goes: 0 is not stale.
+        std::uint8_t passed{};
+
+        [[nodiscard]] constexpr bool stale() const { return passed != 0; }
+
+        /// A sample came, or the group is parked.
+        constexpr void clear() {
+            counting = false;
+            passed   = 0;
+        }
+    };
+
+    /// A run that ended at @p now brought nothing new: true when that has gone on for @p limit, twice
+    /// as long after each time it was true, up to eight limits. One copy for every chip.
+    template<typename TP>
+    [[gnu::noinline]] bool staleOver(StaleSlot<true,
+                                               TP>&            s,
+                                     TP                        now,
+                                     std::chrono::milliseconds limit,
+                                     std::string_view          name,
+                                     std::uint8_t              address) {
+        constexpr std::uint8_t mostDoublings = 3;
+        if(!s.counting) {
+            s.counting = true;
+            s.since    = now;
+            return false;
+        }
+        if(now - s.since < limit * (1 << s.passed)) { return false; }
+        if(!s.stale()) { logStale(name, address, limit); }
+        s.counting = false;
+        if(s.passed < mostDoublings) { ++s.passed; }
+        return true;
+    }
+
     /// On the Device, only when some write group verifies: one scratch pair, because a
     /// verify is never on the wire at the same time as anything else.
     template<bool Enable, std::size_t N>
@@ -108,7 +150,7 @@ namespace Detail {
         std::uint8_t        count{};
     };
 
-    /// A part that NAKs while it wakes (Chip::WakeRetries): the retries of the transaction on
+    /// A part that NAKs while it wakes (Chip::wakeRetries): the retries of the transaction on
     /// the wire, and all of them. An empty member for every other chip.
     template<bool Enable>
     struct WakeSlot {};
@@ -207,7 +249,7 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
 
     static constexpr std::size_t registerBytes = Chip::registerBytes;
 
-    /// The description's Init, behind the identity reads and their comparison when the
+    /// The description's `init`, behind the identity reads and their comparison when the
     /// description names its oracle (detail::initWithIdentity).
     static constexpr bool hasIdentity = Detail::HasIdentity<Chip>;
 
@@ -219,11 +261,11 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
         }
     }();
 
-    /// Where the identity registers are read to: behind what the description's own Init reads.
+    /// Where the identity registers are read to: behind what the description's own `init` reads.
     static constexpr std::size_t identityOffset = bufferBytes(Detail::writtenInit<Chip>());
 
     static_assert(!hasIdentity || Chip::registerBytes != 0,
-                  "an Identity is registers, and this chip has none");
+                  "an identity is registers, and this chip has none");
 
     static constexpr std::chrono::milliseconds startupDelay
       = Kvasir::asDuration(KVASIR_CONFIG_OR(Chip, startupDelay, std::chrono::milliseconds{0}));
@@ -234,19 +276,19 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
     static constexpr std::chrono::milliseconds resetSettle
       = Kvasir::asDuration(KVASIR_CONFIG_OR(Chip, resetSettle, std::chrono::milliseconds{1}));
 
-    /// Each read group's ConfirmChange (from `Confirms`).
+    /// Each read group's confirmChange (from `Confirms`).
     template<typename G>
     static constexpr std::uint8_t confirmChange = Confirms[Detail::IndexOf<G, Reads>::value];
 
     /// Write group G is read back because the Config reads back every group that can be
-    /// (`ReadBack`, detail::readsBack). Never a Transient one: a command whose completion its
+    /// (`ReadBack`, detail::readsBack). Never a `transient` one: a command whose completion its
     /// description reads back (a calibration) is not a state to look at again later.
     template<typename G>
     static constexpr bool configReadsBack
       = ReadBack.intervalMs != 0 && Detail::readsBack<G, Chip::registerBytes>();
 
-    /// Write group G is read back after its writes: its description asks (VerifyDelay /
-    /// VerifyInterval), or the Config's read-back takes it in.
+    /// Write group G is read back after its writes: its description asks (verifyDelay /
+    /// verifyInterval), or the Config's read-back takes it in.
     template<typename G>
     static constexpr bool verifies = Detail::Verifies<G> || configReadsBack<G>;
 
@@ -304,7 +346,7 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
       wellFormed(initSteps,
                  registerBytes,
                  false),
-      "the chip's Init script: an inline payload over eight bytes, a register past 0xFF on a "
+      "the chip's init script: an inline payload over eight bytes, a register past 0xFF on a "
       "one-byte chip, a register on a chip without registers, a read of nothing, a check "
       "step (only read groups have ready()), a counted read whose count is not one or two "
       "bytes inside an earlier read, or a first transaction that may NAK (it is the probe)");
@@ -322,7 +364,7 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
                 // one way to size a run: the Request's or the part's
                 && !(Detail::HasSizedPrepare<G> && Detail::HasStateCount<G, State>);
         } else {
-            // Transient says "not a state, do not replay"; Initial says "a state, restore it
+            // `transient` says "not a state, do not replay"; `initial` says "a state, restore it
             // after every bring-up". A group cannot mean both.
             return Detail::itemsOf<G>() >= 1 && Detail::itemsOf<G>() <= 32
                 && !(Detail::HasTransient<G> && Detail::HasInitial<G>)
@@ -347,7 +389,7 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
           });
           return ok;
       }(),
-      "a read group's Steps script is not well formed (see Step.hpp scriptFault: a counted read's "
+      "a read group's steps script is not well formed (see Step.hpp scriptFault: a counted read's "
       "count must be one or two bytes inside an earlier read step), or its "
       "prepare() returns a count while the script has other than exactly one read step, or it "
       "has a check step and no ready(Bytes)");
@@ -359,8 +401,8 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
           });
           return ok;
       }(),
-      "a write group has Items outside 1..32, or declares both Transient (a one-shot command, not "
-      "replayed after a reset) and Initial (a state, restored after every bring-up), which "
+      "a write group has items outside 1..32, or declares both transient (a one-shot command, not "
+      "replayed after a reset) and initial (a state, restored after every bring-up), which "
       "contradict each other, or its Bytes is over 255 (a step's offset and count are one byte), "
       "or its encode() returns an empty std::array<Step, 0>, or it asks to be verified while "
       "encoding to several Steps (there is no one register to read back)");
@@ -387,8 +429,9 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
         Sample                       sample{};
         Request                      request{};
         [[no_unique_address]] Detail::HistorySlot<Detail::KeepsHistory<G>, timed<G>, TimePoint>
-                                                                                history{};
-        [[no_unique_address]] Detail::ConfirmSlot<bytes, confirmChange<G> != 0> confirm{};
+                                                                                     history{};
+        [[no_unique_address]] Detail::ConfirmSlot<bytes, confirmChange<G> != 0>      confirm{};
+        [[no_unique_address]] Detail::StaleSlot<Detail::HasStaleAfter<G>, TimePoint> stale{};
     };
 
     template<typename G>
@@ -399,12 +442,12 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
         static constexpr std::size_t items = Detail::itemsOf<G>();
         using Value                        = typename G::Value;
 
-        /// Every item's dirty bit. Computed in 64 bits: Items may be 32.
+        /// Every item's dirty bit. Computed in 64 bits: `items` may be 32.
         static constexpr std::uint32_t allItems
           = static_cast<std::uint32_t>((1ULL << items) - 1ULL);
 
         std::array<std::byte, static_cast<std::size_t>(G::bytes)> buf{};
-        /// Zero-filled: a Value is read only after its first set<G>() or Initial. Without the `{}`
+        /// Zero-filled: a Value is read only after its first set<G>() or initial. Without the `{}`
         /// the owners' constructors spell the same zeros out differently (product images move).
         // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization) // never read before set<G>()
         std::array<Value, items> values{};
@@ -446,7 +489,7 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
     /// paths themselves are the engine's, one copy for every chip. A null entry is "the group
     /// has none".
     struct WriteOps {
-        /// Every item not in `known` to Initial (HasInitial).
+        /// Every item not in `known` to `initial` (HasInitial).
         void (*applyInitial)(DeviceCore&,
                              std::uint32_t known){};
         /// What the chip State makes of `item` now that the part holds it (W::applied).
@@ -469,7 +512,7 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
             if constexpr(Detail::HasInitial<W>) {
                 ops[idx].applyInitial = [](DeviceCore& d, std::uint32_t known) {
                     // Per item: an application that set item 3 of a group of 16 still owes the
-                    // other 15 their Initial, not a default-constructed Value.
+                    // other 15 their `initial`, not a default-constructed Value.
                     auto& s = std::get<idx>(d.writes_);
                     for(std::size_t item = 0; item < WriteSlot<W>::items; ++item) {
                         if(((known >> item) & 1U) == 0) { s.values[item] = W::initial; }
@@ -571,9 +614,23 @@ struct DeviceCore : Detail::EngineState<Port, Clock> {
     static constexpr bool needsReady = anyRead_([]<typename G>() { return Detail::HasReady<G>; });
     static constexpr bool needsDynamicPeriod
       = anyRead_([]<typename G>() { return Detail::HasDynamicPeriod<G>; });
+    static constexpr bool needsStaleAfter
+      = anyRead_([]<typename G>() { return Detail::HasStaleAfter<G>; });
     static constexpr bool needsOracle  = hasIdentity;
     static constexpr bool needsVerify  = anyVerify;
     static constexpr bool needsInitial = Detail::anyInitial<Writes>();
+
+    static_assert(
+      !anyRead_([]<typename G>() {
+          if constexpr(Detail::HasStaleAfter<G>) {
+              return !Detail::HasSample<G> || periodOf<G>() == std::chrono::milliseconds::zero()
+                  || Detail::staleAfterOf<G>() < periodOf<G>();
+          } else {
+              return false;
+          }
+      }),
+      "a read group's staleAfter is how long it may bring no new sample: the group has a "
+      "Sample and a period, and staleAfter is not shorter than the period");
 
     // A read-back is addressed by the register the write went to; on a chip without registers
     // (an I2C switch, a DAC with one word) it is a bare read of as many bytes as were written,
@@ -678,7 +735,7 @@ private:
                          })
             {
                 // A copy, so that a verdict here changes nothing -- but of the State as it is,
-                // which carries what identified() made of the Identity.
+                // which carries what identified() made of the `identity`.
                 State probe = d.state_;
                 return Chip::setup(Bytes{std::span<std::byte const>{d.init_}}, probe);
             } else {
@@ -733,8 +790,13 @@ private:
         /// is now, so valid() waits for a new sample of every group. The lifetime counts stay.
         static void forgetSamples(EngineStateT& e) {
             auto& d = self_(e);
-            Detail::forEach<Reads>(
-              [&](auto i) { std::get<decltype(i)::value>(d.reads_).current = false; });
+            Detail::forEach<Reads>([&](auto i) {
+                using G   = typename Detail::Nth<Reads>::template type<decltype(i)::value>;
+                auto& s   = std::get<decltype(i)::value>(d.reads_);
+                s.current = false;
+                // a new limit from the next run on; the spell goes on until there is a sample
+                if constexpr(Detail::HasStaleAfter<G>) { s.stale.counting = false; }
+            });
         }
 
         static bool setupFinal(EngineStateT& e) {
@@ -772,7 +834,7 @@ private:
         }
 
         /// A NAK the part may give while it wakes: true when it is put on the wire again after
-        /// WakeRetryDelay, the gate let go meanwhile, rather than counted.
+        /// wakeRetryDelay, the gate let go meanwhile, rather than counted.
         static bool wakeRetry(EngineStateT& e,
                               TimePoint     now) {
             if constexpr(wakeRetries > 0) {
@@ -875,6 +937,41 @@ private:
               std::make_index_sequence<Reads::size>{});
         }
 
+        /// A run of group g brought nothing new and its next deadline is set: whether the part is
+        /// to be brought up again for it (a group with `staleAfter`). A parked group is not
+        /// judged: who parks it may have put the part into power-down.
+        static bool overdue(EngineStateT& e,
+                            std::uint8_t  g,
+                            TimePoint     now) {
+            bool over = false;
+            if constexpr(needsStaleAfter) {
+                auto& d = self_(e);
+                Detail::withIndex(
+                  g,
+                  [&](auto i) {
+                      using G = typename Detail::Nth<Reads>::template type<decltype(i)::value>;
+                      if constexpr(Detail::HasStaleAfter<G>) {
+                          auto& s = std::get<decltype(i)::value>(d.reads_);
+                          if(s.due == TimePoint::max()) {
+                              s.stale.counting = false;
+                          } else {
+                              over = Detail::staleOver(s.stale,
+                                                       now,
+                                                       Detail::staleAfterOf<G>(),
+                                                       Chip::name,
+                                                       e.dev_->address);
+                          }
+                      }
+                  },
+                  std::make_index_sequence<Reads::size>{});
+            } else {
+                static_cast<void>(e);
+                static_cast<void>(g);
+                static_cast<void>(now);
+            }
+            return over;
+        }
+
         static Detail::DecodeResult decode(EngineStateT& e,
                                            std::uint8_t  g) {
             auto&                d = self_(e);
@@ -899,6 +996,7 @@ private:
                              : 0U};
                       if(outcome.kind == DecodeKind::ok) {
                           s.sample = outcome.value;
+                          if constexpr(Detail::HasStaleAfter<G>) { s.stale.clear(); }
                           if constexpr(timed<G>) {
                               d.template noteSample_<G>(s.history, d.pending_.stamp());
                           }
@@ -990,7 +1088,7 @@ private:
         static constexpr std::uint8_t     registerBytes
           = static_cast<std::uint8_t>(DeviceCore::registerBytes);
         static constexpr bool initEmpty = initSteps.empty();
-        /// The Init tells the part something (a payload, not a bare pointer set): a part that lost
+        /// The init tells the part something (a payload, not a bare pointer set): a part that lost
         /// its registers needs it again (Engine::configureAgain).
         static constexpr bool initWrites = std::ranges::any_of(initSteps, [](Step const& s) {
             return s.kind == Step::Kind::write && s.count != 0;
@@ -1046,7 +1144,7 @@ public:
     /// Start over from the reset, as after power-on: for a caller that did to the part what the
     /// engine cannot see -- cycled the supply it shares with others (PowerRail.hpp). Whatever
     /// was on the wire is abandoned, a write in flight is owed again, the part counts as
-    /// present and is brought up from the start (StartupDelay, the identity, Init), and
+    /// present and is brought up from the start (startupDelay, the identity, `init`), and
     /// everything the application had written is re-sent after it, as after any bring-up.
     [[gnu::noinline]] void restart() {
         // SelfOps whatever the dispatch: a device a Bus or a DeviceSet drives would otherwise
@@ -1060,13 +1158,15 @@ public:
     /// - `absent` while it is parked after NAKs in a row, and probed now and then (Presence.hpp);
     /// - `answering` once it is through its bring-up *and* the part has acknowledged a
     ///   transaction since the device (re)started;
-    /// - `starting` in between;
+    /// - `starting` in between, and while a group with `staleAfter` has gone without a new sample
+    ///   for longer than that: the part is brought up again and again, and is `answering` with its
+    ///   next sample;
     /// - `offline` while the bridge it is behind is not active (Bridge.hpp): nothing is sent,
     ///   counted or probed, latest() keeps the last sample and valid() is false.
     ///
-    /// A chip with no Init script sends nothing to come up, so it is `starting` until its first
+    /// A chip with no `init` script sends nothing to come up, so it is `starting` until its first
     /// read or write is acknowledged: an ADS1115 left in the box is never answering. The engine
-    /// does not wait for it -- reads and writes go out while `starting` -- so a part with no Init
+    /// does not wait for it -- reads and writes go out while `starting` -- so a part with no `init`
     /// and no cyclic read answers with the first thing the application asks of it.
     [[nodiscard]] Link link() const {
         if constexpr(Port::features.switchable) {
@@ -1075,7 +1175,7 @@ public:
             }
         }
         if(!presence_.present()) { return Link::absent; }
-        return up_ && acked_ ? Link::answering : Link::starting;
+        return up_ && acked_ && !stale_() ? Link::answering : Link::starting;
     }
 
     /// One line for a log: what the device is, where, and how it is doing. What Bus::logHealth
@@ -1102,8 +1202,8 @@ public:
 
     /// Bring-ups finished since power-up. It steps whenever the device is configured again --
     /// a probe that found the part back, the fault threshold, a reset, a read-back that found
-    /// the part had lost its registers -- which is when anything the application set up on the
-    /// part beyond the engine's own write groups is owed again.
+    /// the part had lost its registers, a group past its staleAfter -- which is when anything
+    /// the application set up on the part beyond the engine's own write groups is owed again.
     [[nodiscard]] std::uint16_t bringUps() const { return bringUps_; }
 
     /// True once per bring-up for the reader that keeps `seen`: the place to redo whatever the
@@ -1119,8 +1219,12 @@ public:
 
     /// Answering, and every *cyclic* read group with a Sample has delivered one since the last
     /// bring-up: a reading from before the part went away is not a reading of the part now.
+    /// How old latest() may be while this is true: no limit for a group that may have nothing new
+    /// to say; for one that states `staleAfter` that long and two of its runs at most, each with its
+    /// period and its retries (link()). The time counts from the end of the first run that brought
+    /// nothing and is looked at when a run ends, so that one empty run alone is never enough.
     ///
-    /// A group with no Period only runs when request<G>() asks for it, so it cannot be part
+    /// A group with no `period` only runs when request<G>() asks for it, so it cannot be part
     /// of "the readings are good": counting it would leave valid() false for ever on a chip
     /// that also polls (an MPR121 with its filtered-data group), and always false on one
     /// that only answers on demand (a memory). Ask those with valid<G>() or fresh<G>().
@@ -1196,14 +1300,14 @@ public:
     }
 
     /// The period read group G runs at now: what period<G>(ms) set, else what the chip State
-    /// says (G::periodNow(State const&)), else the description's Period.
+    /// says (G::periodNow(State const&)), else the description's `period`.
     template<typename G>
     [[nodiscard]] std::chrono::milliseconds period() const {
         return periodNow_<G>();
     }
 
     /// Run cyclic read group G every `p` from now on; 0 parks it until request<G>() asks. The
-    /// description's Period stays the nominal rate the bus load is planned for; this is the rate
+    /// description's `period` stays the nominal rate the bus load is planned for; this is the rate
     /// a firmware picks at run time, and the late-gap count follows it -- slower while a display is off, faster while a
     /// value is being watched.
     template<typename G>
@@ -1211,12 +1315,17 @@ public:
         requires(Port::features.runtimePeriod)
     {
         static_assert(periodOf<G>() > std::chrono::milliseconds::zero(),
-                      "period<G>(p): G is not a cyclic read group (it has no Period), so it "
+                      "period<G>(p): G is not a cyclic read group (it has no period), so it "
                       "only runs when request<G>() asks");
         auto& s     = std::get<ReadSlot<G>>(reads_);
         s.period    = p;
         s.periodSet = true;
         s.due       = p > std::chrono::milliseconds::zero() ? Clock::now() + p : TimePoint::max();
+        if constexpr(Detail::HasStaleAfter<G>) {
+            // Parked: nothing is expected of it any more. Any other period leaves the time running:
+            // a loop that sets one again and again would never have its part judged.
+            if(s.due == TimePoint::max()) { s.stale.clear(); }
+        }
         ring_();
     }
 
@@ -1287,7 +1396,7 @@ public:
         return n;
     }
 
-    /// Changed readings of G that the next read contradicted (ConfirmChange).
+    /// Changed readings of G that the next read contradicted (confirmChange).
     template<typename G>
         requires(confirmChange<G> != 0)
     [[nodiscard]] std::uint32_t disagreements() const {
@@ -1303,7 +1412,7 @@ public:
     }
 
     /// Frames of G that were well formed and said nothing new (Outcome::unchanged). Kept
-    /// only for a group whose decode takes the previous Sample, or that says Timestamped.
+    /// only for a group whose decode takes the previous Sample, or that says timestamped.
     template<typename G>
     [[nodiscard]] std::uint32_t unchanged() const
         requires(Detail::KeepsHistory<G>)
@@ -1376,7 +1485,7 @@ public:
 
     /// Set write group W's value; written on the next free turn. False, with nothing to send,
     /// when the group already holds that value -- a chip is not told what it knows, so a caller
-    /// can hand over its state every turn -- except for a Transient or AlwaysWrite group, whose
+    /// can hand over its state every turn -- except for a `transient` or alwaysWrite group, whose
     /// every set is a command. rewrite<W>(v) sends it regardless.
     template<typename W>
     bool set(typename W::Value const& v) {
@@ -1398,7 +1507,7 @@ public:
 
     /// Set item `i` of write group W and send it, even when the chip holds that value already:
     /// a register that changed under the engine's feet, or a command bit a description does
-    /// not mark AlwaysWrite.
+    /// not mark alwaysWrite.
     template<typename W>
     void rewrite(std::size_t              i,
                  typename W::Value const& v) {
@@ -1415,7 +1524,7 @@ public:
     /// Change part of write group W's value in place, leaving the rest of it alone: the
     /// field-at-a-time edit of a config register the application only partly owns.
     ///
-    ///     dev.modify<Config>([](auto& c) { c.conversionRate = Rate::Ms110; });
+    ///     dev.modify<Config>([](auto& c) { c.conversionRate = Rate::ms110; });
     ///
     /// A Value of named fields plus this is what a hand-written driver spells as a
     /// read-modify-write of the shadow bytes, one shift and mask per setter.
@@ -1493,7 +1602,7 @@ public:
             || (running_ == Running::write && group_ == Detail::IndexOf<W, Writes>::value);
     }
 
-    /// Drop what write group W still owes; one on the wire is not retried. For a Transient
+    /// Drop what write group W still owes; one on the wire is not retried. For a `transient`
     /// write (an EEPROM page) that must not land long after the caller gave up. Returns
     /// whether anything was owed.
     template<typename W>
@@ -1533,7 +1642,7 @@ public:
     }
 
     /// Transactions that failed (NAK, bus fault, timeout), all phases. A NAK a wake retry
-    /// (Chip::WakeRetries) recovered from is not one.
+    /// (Chip::wakeRetries) recovered from is not one.
     [[nodiscard]] std::uint32_t errors() const
         requires(Port::features.stats)
     {
@@ -1541,7 +1650,7 @@ public:
     }
 
     /// NAKs that were put on the wire again because the part may still be waking
-    /// (Chip::WakeRetries), over the device's life; 0 for a chip that declares none.
+    /// (Chip::wakeRetries), over the device's life; 0 for a chip that declares none.
     [[nodiscard]] std::uint32_t wakeRetryCount() const {
         if constexpr(wakeRetries > 0) {
             return wake_.retries;
@@ -1559,7 +1668,7 @@ public:
     [[nodiscard]] bool identified() const { return identified_; }
 
     /// The part's identity registers read what its data sheet says (the description's
-    /// `Identity`, RegisterCheck.hpp) in the latest bring-up that got that far; true for a
+    /// `identity`, RegisterCheck.hpp) in the latest bring-up that got that far; true for a
     /// description that names none. A part that fails this is never `identified()`, so never
     /// `answering()`, and nothing but the identity reads has gone to it.
     [[nodiscard]] bool identityMatched() const { return identityMatched_; }
@@ -1573,7 +1682,7 @@ public:
 
 private:
     /// set() compares against what the group holds: only a group that is a state (not
-    /// Transient, not AlwaysWrite) and whose Value can be compared.
+    /// `transient`, not alwaysWrite) and whose Value can be compared.
     template<typename W>
     static constexpr bool skipsUnchanged = !Detail::HasTransient<W> && !Detail::AlwaysWrites<W>
                                         && std::equality_comparable<typename W::Value>;
@@ -1622,6 +1731,20 @@ private:
     }
 
     [[nodiscard]] bool disabled_() const { return this->disabledNow(); }
+
+    /// Some group has been past its staleAfter and has had no sample since.
+    [[nodiscard]] bool stale_() const {
+        bool any = false;
+        if constexpr(needsStaleAfter) {
+            Detail::forEach<Reads>([&](auto i) {
+                using G = typename Detail::Nth<Reads>::template type<decltype(i)::value>;
+                if constexpr(Detail::HasStaleAfter<G>) {
+                    any = any || std::get<ReadSlot<G>>(reads_).stale.stale();
+                }
+            });
+        }
+        return any;
+    }
 
     // -- running a script ------------------------------------------------------------------
 
@@ -1735,7 +1858,7 @@ private:
                 }
             }
             // The part is the chip: what of its identity the description acts on (a scale that
-            // differs between two members of a family) goes into its State before Init runs.
+            // differs between two members of a family) goes into its State before `init` runs.
             if constexpr(requires(State& st) {
                              Chip::identified(std::span<std::uint32_t const>{}, st);
                          })
@@ -1752,7 +1875,7 @@ private:
         Detail::Engine<Port, Clock>::finishInit(*this, ops, now);
     }
 
-    /// Whether G's bytes may be decoded (ConfirmChange). A candidate lives within one run, so
+    /// Whether G's bytes may be decoded (confirmChange). A candidate lives within one run, so
     /// nothing a part answers after a fault confirms what it said before it; the first
     /// reading after a bring-up is confirmed too.
     template<typename G,
@@ -1822,7 +1945,7 @@ private:
     /// The period group G runs at now: what period<G>(ms) set, else what `G::periodNow(State
     /// const&)` makes of the chip State when the group has one -- a rate written to the part
     /// at run time (IIS2DULPX's CTRL5) is then the rate it is read at from the next sample on
-    /// -- else its constant `Period`.
+    /// -- else its constant `period`.
     template<typename G>
     [[nodiscard]] std::chrono::milliseconds periodNow_() const {
         auto const& s = std::get<ReadSlot<G>>(reads_);
@@ -1844,7 +1967,7 @@ private:
     // -- choosing what runs next -----------------------------------------------------------
 
     /// One item of a write group encoded into the script the engine then walks. Four
-    /// shapes, two questions: does the group have Items (does encode() take the index), and
+    /// shapes, two questions: does the group have `items` (does encode() take the index), and
     /// is the item one transaction or several.
     template<typename W,
              typename S>

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "tcp-rst-28",
+    "description": "tcp-rst, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000028000040004006e626c6336401c6336441802e1f92ffb418810000000050040000a3400000",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  },
+  {
+    "name": "tcp-rst-29",
+    "description": "tcp-rst, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000028000040004006e626c6336401c6336441802e1f92ffb418820000000050040000a33f0000",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  }
+]

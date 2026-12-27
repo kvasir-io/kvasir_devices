@@ -192,13 +192,13 @@ namespace Nau7802Detail {
 /// is measured and a Cfilter is fitted (9.4), then PUA, AVDDS and CS in one write. 9.1 4a
 /// gives that write as R0x00 = 0xAE, which also sets the read-only CR and PUR and leaves CS
 /// clear although step 5 says nothing converts without it (verify: taken as a typo; this writes
-/// AVDDS | CS | PUA | PUD, as SparkFun's library ends up with). Then `AnalogSettle` for the
+/// AVDDS | CS | PUA | PUD, as SparkFun's library ends up with). Then `analogSettle` for the
 /// analog part and the LDO -- 7.3's TRDY, "5 sample times plus 100 ms", at the template's rate:
 /// 600 ms at 10 SPS -- and only then an internal offset calibration (8.6, "recommended after
 /// initial power-up"), so it does not run against a front end that is still settling.
 ///
 /// The datasheet gives no calibration time -- CALS reads 1 until it is done (8.6, 11.3). The
-/// Init script waits `CalibrationWait` (eight conversions and 100 ms at the template's rate;
+/// Init script waits `calibrationWait` (eight conversions and 100 ms at the template's rate;
 /// verify on a part) and reads CTRL2 back. setup() rejects the part when the revision nibble is
 /// not 1111, when PUR is clear, or when CAL_ERR is set: 8.6 says that with a calibration error
 /// "all data output could be invalid" and 8.6.3 recommends calibrating again, which is what the
@@ -235,7 +235,7 @@ namespace Nau7802Detail {
 /// * `Calibrate` -- Transient: CALS with a CALMOD (internal offset, system offset, system gain;
 ///   the system modes use the inputs as the application has set them up, 8.6.1), on CTRL2 with
 ///   the rate and channel the application passes (`calibration(dev.value<Settings>())`). The
-///   register is read back `CalibrationWait` later and counts as done when CALS is clear, CAL_ERR
+///   register is read back `calibrationWait` later and counts as done when CALS is clear, CAL_ERR
 ///   clear and the rest as written; otherwise CALS is written again (ignored while one is
 ///   running, 11.3), at most maxRetries times, each counted by mismatches<Calibrate>().
 /// * `Calibration` -- on request only: CTRL2 and both channels' OCAL/GCAL in one burst, for an

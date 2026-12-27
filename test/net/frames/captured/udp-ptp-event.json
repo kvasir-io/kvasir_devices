@@ -1,0 +1,24 @@
+[
+  {
+    "name": "udp-ptp-event-54",
+    "description": "udp-ptp-event, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e000181deadbeef00010800450000480000400040112eafc6336441e0000181013f013f0034c46a0102002c00000000000000000000000000000000deadbefffeef00010001014f017f00000000055a31f954b8",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "udp-ptp-event-55",
+    "description": "udp-ptp-event, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e000181deadbeef00010800450000480000400040112eafc6336441e0000181013f013f0034c5870102002c00000000000000000000000000000000deadbefffeef000100010150017f00000000055e32075388",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

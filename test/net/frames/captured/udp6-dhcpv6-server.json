@@ -1,0 +1,13 @@
+[
+  {
+    "name": "udp6-dhcpv6-server-65",
+    "description": "udp6-dhcpv6-server, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "333300010002deadbeef000186dd6000000000341140fe80000000000000dcadbefffeef0001ff0200000000000000000000000100020222022300341d3c01becc720001000a00030001deadbeef0001000800020000000e00000003000c6b766e640000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

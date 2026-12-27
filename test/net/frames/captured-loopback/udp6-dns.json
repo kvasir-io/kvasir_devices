@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-udp6-dns-54",
+    "description": "udp6-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd60002d3a003c114000000000000000000000000000000001000000000000000000000000000000019a5c0035003c004f63a501200001000000000001076578616d706c6503636f6d000001000100002904d000000000000c000a00080c6e716a0b7b6f26",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-udp6-dns-55",
+    "description": "udp6-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6004f7e1003c11400000000000000000000000000000000100000000000000000000000000000001e2ff0035003c004f63a501200001000000000001076578616d706c6503636f6d000001000100002904d000000000000c000a00080c6e716a0b7b6f26",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-udp6-dns-56",
+    "description": "udp6-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd60092ab7003c11400000000000000000000000000000000100000000000000000000000000000001a2360035003c004f63a501200001000000000001076578616d706c6503636f6d000001000100002904d000000000000c000a00080c6e716a0b7b6f26",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

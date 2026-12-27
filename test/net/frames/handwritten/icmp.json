@@ -1,0 +1,38 @@
+[
+  {
+    "name": "icmp-echo-request-for-us",
+    "description": "A ping. RFC 1122: an echo request to one of our addresses must be answered.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500003c12340000400113e4c6336401c63364410800f4c912340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 1,
+      "reply": {
+        "etherType": "0x0800",
+        "ipProtocol": "1",
+        "icmpType": "0"
+      }
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  },
+  {
+    "name": "icmp-echo-request-bad-checksum",
+    "description": "The same ping with one bit flipped in its ICMP checksum.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500003c12340000400113e4c6336401c63364410800000112340001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "expect": {
+      "malformed": false,
+      "replies": 0
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  }
+]

@@ -1,0 +1,28 @@
+// A half close: shutdown(SHUT_WR) sends the FIN and the connection keeps receiving. "A TCP connection may terminate
+// in two ways ... the user ... can continue to RECEIVE until the remote side closes" (RFC 9293 section 3.6), and the
+// seventh step of section 3.10.7.4 takes segment text in FIN-WAIT-1 and FIN-WAIT-2 as in ESTABLISHED. The data that
+// arrives in FIN-WAIT-2 is acknowledged after the delayed-ACK time (40 ms) and readable; a write after the FIN fails
+// with EPIPE; the peer's FIN ends it in TIME-WAIT.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop,nop,wscale 3>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 3000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 shutdown(4, SHUT_WR) = 0
+   +0 > F. 1:1(0) ack 1
+ +.02 < . 1:1(0) ack 2 win 3000
+   +0 write(4, ..., 300) = -1 EPIPE (Broken pipe)
+
+// FIN-WAIT-2: data still taken.
+ +.02 < . 1:801(800) ack 2 win 3000
+ +.04 > . 2:2(0) ack 801
+   +0 read(4, ..., 800) = 800
+
+ +.02 close(4) = 0
+ +.02 < F. 801:801(0) ack 2 win 3000
+   +0 > . 2:2(0) ack 802

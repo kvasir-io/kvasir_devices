@@ -1237,7 +1237,7 @@ void gas() {
         if(cmd == 0xE4B8) {
             ++readyPolls;
             m.replies[0xE4B8] = words(
-              {static_cast<std::uint16_t>(FakeClock::now() - started < 5s ? 0x8000 : 0x8006)});
+              {static_cast<std::uint16_t>(FakeClock::now() < started + 5s ? 0x8000 : 0x8006)});
         }
     };
     FakeBus::respond = std::ref(m);
@@ -1258,6 +1258,22 @@ void gas() {
             && within(got.value.humidity, 3700, 1);
     }());
     checkEq(d.rejected(), 0U, "nothing rejected");
+
+    testcase.step("SCD4x: a dip of its supply leaves it idle, acknowledging and without data");
+    {
+        auto const samples = d.samples();
+        auto const starts  = std::ranges::count(m.commands, 0x21B1);
+        started            = FakeClock::now() + 1h;   // idle: no measurement is coming
+        check(runUntil(
+                d,
+                [&] { return !d.valid(); },
+                70s),
+              "the last sample does not stand for ever");
+        checkEq(d.samples(), samples, "without a new one");
+        checkEq(d.consecutiveNaks(), 0U, "nor a NAK");
+        check(runUntil(d, [&] { return d.valid(); }, 20s), "started again, it measures again");
+        checkEq(std::ranges::count(m.commands, 0x21B1), starts + 1, "with one start command");
+    }
 
     testcase.next("SGP40");
     CommandModel g{0x59};

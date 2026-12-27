@@ -1,0 +1,24 @@
+[
+  {
+    "name": "udp-ptp-general-56",
+    "description": "udp-ptp-general, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e00018102000000000208004500005cff1a400004116bc0c6336401e000018195b6014000480c100b02004000000000000000000000000000000000aabbccfffe11223300010001057f000000000000000000000025000080feffff80aabbccfffe1122330000a0",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "udp-ptp-general-57",
+    "description": "udp-ptp-general, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e000181020000000002080045000048ff1c400004116bd2c6336401e000018195b6014000340bfc0802002c00000000000000000000000000000000aabbccfffe11223300010001027f0000000183cd17af646e",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

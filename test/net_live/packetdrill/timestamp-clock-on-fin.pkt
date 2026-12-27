@@ -1,0 +1,18 @@
+// The TSval of a segment is the timestamp clock at the time it is sent (RFC 7323 section 3.2: "the current value of
+// the timestamp clock of the TCP sending the option"), so a FIN sent 1.5 s after the stack's last segment carries a
+// TSval 1500 ticks on - the stack's clock ticks once a millisecond (RFC 7323 section 5.4 allows from 1 ms to 1 s per
+// tick). Its TSecr is the TSval of the peer's last segment (TS.Recent, section 4.3).
+--tcp_ts_tick_usecs=1000
+--tolerance_usecs=5000
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 20000 <mss 1300,sackOK,TS val 5000 ecr 0>
+   +0 > S. 0:0(0) ack 1 <mss 1460,sackOK,TS val 700 ecr 5000>
+ +.05 < . 1:1(0) ack 1 win 20000 <nop,nop,TS val 5050 ecr 700>
+   +0 accept(3, ..., ...) = 4
+
+ +1.5 close(4) = 0
+   +0 > F. 1:1(0) ack 1 <nop,nop,TS val 2250 ecr 5050>

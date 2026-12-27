@@ -1,0 +1,26 @@
+// TS.Recent is taken only from a segment that is accepted (RFC 7323 section 4.3, rule (2): "If SEG.TSval >= TS.Recent
+// and SEG.SEQ <= Last.ACK.sent, then SEG.TSval is copied to TS.Recent" - for a segment that passed the checks of
+// RFC 9293 section 3.10.7.4). A segment whose ACK field acknowledges data we never sent is not: RFC 9293 section
+// 3.10.7.4, fifth step, ESTABLISHED: "If the ACK acks something not yet sent (SEG.ACK > SND.NXT), then send an ACK,
+// drop the segment, and return". That ACK echoes the TS.Recent from before, and so does the acknowledgement of the
+// next good segment - not the dropped one's much larger TSval, which would make every later segment of the peer look
+// old (PAWS, RFC 7323 section 5). Linux drops such a segment without the ACK (tcp_ack, net/ipv4/tcp_input.c, v6.12,
+// SKB_DROP_REASON_TCP_ACK_UNSENT_DATA); RFC 9293's answer is what the stack sends.
+--tcp_ts_tick_usecs=1000
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+ +.02 < S 0:0(0) win 30000 <mss 1300,sackOK,TS val 9000 ecr 0>
+   +0 > S. 0:0(0) ack 1 <mss 1460,sackOK,TS val 20 ecr 9000>
+ +.02 < . 1:1(0) ack 1 win 30000 <nop,nop,TS val 9010 ecr 20>
+   +0 accept(3, ..., ...) = 4
+
+// SEG.ACK far beyond SND.NXT, with a TSval a long way ahead: answered with an ACK that echoes 9010, and dropped.
+ +.02 < P. 1:401(400) ack 50001 win 30000 <nop,nop,TS val 900000 ecr 20>
+   +0 > . 1:1(0) ack 1 <nop,nop,TS val 60 ecr 9010>
+
+// The next good segment: its own TSval is taken.
+ +.02 < P. 1:401(400) ack 1 win 30000 <nop,nop,TS val 9030 ecr 20>
+   +0~+.5 > . 1:1(0) ack 401 <nop,nop,TS val 120 ecr 9030>

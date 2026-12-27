@@ -119,6 +119,12 @@ struct Lsm6ds3x {
 
     struct Motion {
         static constexpr auto period = std::chrono::milliseconds{20};
+        /// It converts by itself: this long without a new frame -- eight at the slowest rate CTRL1_XL can be
+        /// given, 1.6 Hz (DocID030071 Table 52) -- is a part that lost its mode, and it is started again.
+        /// After a dip of its supply both sensors are in power-down (CTRL1_XL and CTRL2_G 0,
+        /// LSM6DS3TR-C.md:1920). An application that writes power-down to both parks the group:
+        /// period<Motion>(0).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// STATUS_REG (0x1E) first, then OUT_TEMP_L .. OUTZ_H_XL: a frame is a sample only with XLDA (bit 0) or GDA
         /// (bit 1), "a new set of data is available" (LSM6DS3 datasheet 9.26, Table 81/82).
         static constexpr std::array steps{

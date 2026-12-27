@@ -1,0 +1,23 @@
+// shutdown(SHUT_RDWR) with nothing queued: the FIN leaves at once (RFC 9293 section 3.10.4, CLOSE in ESTABLISHED:
+// "form a FIN segment and send it, and enter FIN-WAIT-1 state"), a read sees the end of the stream and a write fails
+// with EPIPE (section 3.10.2: "error: connection closing"). close() afterwards sends nothing more; the peer's FIN in
+// FIN-WAIT-2 is acknowledged.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop,nop,wscale 3>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 3000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 shutdown(4, SHUT_RDWR) = 0
+   +0 > F. 1:1(0) ack 1
+ +.02 < . 1:1(0) ack 2 win 3000
+   +0 read(4, ..., 300) = 0
+   +0 write(4, ..., 300) = -1 EPIPE (Broken pipe)
+
+ +.02 close(4) = 0
+ +.02 < F. 1:1(0) ack 2 win 3000
+   +0 > . 2:2(0) ack 2

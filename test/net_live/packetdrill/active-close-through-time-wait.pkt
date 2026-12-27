@@ -1,0 +1,29 @@
+// The application closes first (RFC 9293 section 3.6, case 1; figure 13's left column):
+//   ESTABLISHED --close/FIN--> FIN-WAIT-1 --ACK of FIN--> FIN-WAIT-2 --FIN/ACK--> TIME-WAIT
+// Our FIN follows the data written before close() and takes one sequence number (RFC 9293 section 3.4); the peer's
+// FIN is acknowledged (section 3.10.7.4, eighth step, FIN-WAIT-2: "Enter the TIME-WAIT state"), and so is a copy of
+// it that arrives in TIME-WAIT ("The only thing that can arrive in this state is a retransmission of the remote FIN.
+// Acknowledge it").
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0...0.020 connect(3, ..., ...) = 0
+   +0 > S 0:0(0) <...>
+ +.02 < S. 0:0(0) ack 1 win 8192 <mss 1300,nop,nop,sackOK>
+   +0 > . 1:1(0) ack 1
+
+ +.01 write(3, ..., 700) = 700
+   +0 > P. 1:701(700) ack 1
+ +.02 < . 1:1(0) ack 701 win 8192
+
+// FIN-WAIT-1, then FIN-WAIT-2 once the FIN is acknowledged.
+ +.01 close(3) = 0
+   +0 > F. 701:701(0) ack 1
+ +.02 < . 1:1(0) ack 702 win 8192
+
+// The peer's FIN: TIME-WAIT.
+ +.10 < F. 1:1(0) ack 702 win 8192
+   +0 > . 702:702(0) ack 2
+
+// Its FIN again, as if our ACK had been lost.
+ +.30 < F. 1:1(0) ack 702 win 8192
+   +0 > . 702:702(0) ack 2

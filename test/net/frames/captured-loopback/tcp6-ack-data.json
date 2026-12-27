@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-tcp6-ack-data-38",
+    "description": "tcp6-ack-data, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd6007938c0071064000000000000000000000000000000001000000000000000000000000000000019ca846a1e41f72ee9f7497ea80180040007900000101080a64c6d519c238cbc8474554202f6c6f2e6c6f6720485454502f312e310d0a486f73743a205b3a3a315d3a31383038310d0a557365722d4167656e743a206375726c2f382e32312e300d0a4163636570743a202a2f2a0d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp6-ack-data-39",
+    "description": "tcp6-ack-data, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd600bcc6d00da0640000000000000000000000000000000010000000000000000000000000000000146a19ca89f7497eae41f733f8018004000e200000101080ac238cbcb64c6d519485454502f312e3020323030204f4b0d0a5365727665723a2053696d706c65485454502f302e3620507974686f6e2f332e31342e360d0a446174653a2053756e2c2030392041756720323032362030353a34393a323920474d540d0a436f6e74656e742d747970653a20746578742f706c61696e0d0a436f6e74656e742d4c656e6774683a2039330d0a4c6173742d4d6f6469666965643a2053756e2c2030392041756720323032362030353a34393a303320474d540d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp6-ack-data-40",
+    "description": "tcp6-ack-data, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd600bcc6d007d0640000000000000000000000000000000010000000000000000000000000000000146a19ca89f7498a4e41f733f80180040008500000101080ac238cbcb64c6d51c436170747572696e67206f6e20274c6f6f706261636b3a206c6f270a46696c653a206c6f2e706361700a0d5061636b6574733a2031200d5061636b6574733a203338200d5061636b6574733a203339200d5061636b6574733a20383620",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

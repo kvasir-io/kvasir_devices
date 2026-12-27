@@ -1,0 +1,44 @@
+// A repair of the oldest segment out starts the retransmission timer again. RFC 6298 section 5.1 starts it for a
+// retransmission only "if the timer is not running"; Linux starts it again for the head of the queue
+// (tcp_xmit_retransmit_queue, net/ipv4/tcp_output.c), and so does this stack. Here a partial acknowledgement restarted
+// the timer 180 ms before the hole at SND.UNA goes again: of 250 ms (the round trip of 50 and tcpRtoMin), a timer left
+// running would end 70 ms after that repair left, with the repair on its way.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 30000 <mss 1000,sackOK,nop,nop>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.05 < . 1:1(0) ack 1 win 30000
+   +0 accept(3, ..., ...) = 4
+
+// Four segments (the initial window), each acknowledged: slow start leaves a congestion window of eight, and eight
+// segments go out at once.
+   +0 write(4, ..., 4000) = 4000
+   +0 > P. 1:4001(4000) ack 1
+ +.05 < . 1:1(0) ack 1001 win 30000
+   +0 < . 1:1(0) ack 2001 win 30000
+   +0 < . 1:1(0) ack 3001 win 30000
+   +0 < . 1:1(0) ack 4001 win 30000
+   +0 write(4, ..., 8000) = 8000
+   +0 > P. 4001:12001(8000) ack 1
+
+// The first is lost, the next three are reported: it goes again.
+ +.05 < . 1:1(0) ack 4001 win 30000 <nop,nop,sack 5001:6001>
+   +0 < . 1:1(0) ack 4001 win 30000 <nop,nop,sack 5001:7001>
+   +0 < . 1:1(0) ack 4001 win 30000 <nop,nop,sack 5001:8001>
+   +0 > P. 4001:5001(1000) ack 1
+
+// It arrived, the last three did not: a partial acknowledgement, which starts the timer again. With nothing reported
+// above SND.UNA the recovery sends its rescue, the last segment (RFC 6675 section 4, NextSeg rule 4).
+ +.02 < . 1:1(0) ack 9001 win 30000
+   +0 > P. 11001:12001(1000) ack 1
+
+// 180 ms on the rescue is reported: the two holes below it go, the one at SND.UNA first.
+ +.18 < . 1:1(0) ack 9001 win 30000 <nop,nop,sack 11001:12001>
+   +0 > P. 9001:11001(2000) ack 1
+
+// Both lost: the timer ends 250 ms after they left, not 70.
+ +.25 > P. 9001:10001(1000) ack 1
+ +.05 < . 1:1(0) ack 12001 win 30000

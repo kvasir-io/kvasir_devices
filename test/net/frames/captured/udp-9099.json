@@ -1,0 +1,26 @@
+[
+  {
+    "name": "udp-9099-49",
+    "description": "udp-9099, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef00010200000000020800450000214ae6400040119b3cc6336401c633644185f7238b000d54c870726f6265",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  },
+  {
+    "name": "udp-9099-50",
+    "description": "udp-9099, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000021626b4000401183b7c6336401c6336441a331238b000d54c870726f6265",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

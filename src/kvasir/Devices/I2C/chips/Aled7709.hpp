@@ -78,7 +78,7 @@ namespace Aled7709Detail {
 /// (Table 5). `Riset` is the board's resistor, and only scales `gainFor()`.
 ///
 /// Not written from a part: no ALED7709 has been tested yet. A hardware
-/// test holds the description against its `Identity` and `AfterBringUp` the day one is.
+/// test holds the description against its `identity` and `afterBringUp` the day one is.
 template<Aled7709Detail::Variant      V           = Aled7709Detail::Variant::a,
          Ohm                          Riset       = Units::ohm(10'000),
          Aled7709Detail::Dimming      Dim         = Aled7709Detail::Dimming::local,

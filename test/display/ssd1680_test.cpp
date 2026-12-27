@@ -2,6 +2,7 @@
 /// Not whether the waveform suits a given module.
 ///
 ///   ssd1680_test [-v]     -v prints every command
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -321,20 +322,30 @@ void exercise(char const* name) {
           "nothing is sent until the reset-to-command wait is over");
 
     // The full-waveform bring-up, command by command.
-    std::uint8_t const         lastLo = static_cast<std::uint8_t>((Config::gateLines - 1) & 0xFF);
-    std::uint8_t const         lastHi = static_cast<std::uint8_t>((Config::gateLines - 1) >> 8);
-    std::vector<Command> const fullHead{
+    std::uint8_t const   lastLo = static_cast<std::uint8_t>((Config::gateLines - 1) & 0xFF);
+    std::uint8_t const   lastHi = static_cast<std::uint8_t>((Config::gateLines - 1) >> 8);
+    std::vector<Command> fullHead{
       {              Cmd::swReset,                                              {}},
       {  Cmd::driverOutputControl,                             {lastLo, lastHi, 0}},
       {        Cmd::dataEntryMode,                                          {0x03}},
       {Cmd::displayUpdateControl1,                                    {0x00, 0x80}},
       {       Cmd::borderWaveform,                                          {0x05}},
-      {Cmd::displayUpdateControl2,                                          {0xF7}},
       {            Cmd::ramXRange, {0x00, static_cast<std::uint8_t>(rowBytes - 1)}},
       {            Cmd::ramYRange,                          {0, 0, lastLo, lastHi}},
       {          Cmd::ramXCounter,                                             {0}},
       {          Cmd::ramYCounter,                                          {0, 0}},
     };
+    if(Config::vcom == 0) {
+        fullHead.insert(fullHead.begin() + 5, {Cmd::displayUpdateControl2, {0xF7}});
+    } else {   // the waveform loaded, then the VCOM over the one it brings, then displayed
+        fullHead.insert(fullHead.begin() + 5,
+                        {
+                          {Cmd::displayUpdateControl2,         {0xB1}},
+                          {     Cmd::masterActivation,             {}},
+                          {            Cmd::writeVcom, {Config::vcom}},
+                          {Cmd::displayUpdateControl2,         {0xC7}}
+        });
+    }
     bool headOk = bringUp.size() > fullHead.size() + 1;
     for(std::size_t i = 0; headOk && i < fullHead.size(); ++i) {
         headOk = bringUp[i].cmd == fullHead[i].cmd && bringUp[i].params == fullHead[i].params;
@@ -355,8 +366,33 @@ void exercise(char const* name) {
         }
         check(lut == 153, "partial: the 153 byte LUT is loaded");
         check(rams == 2, "partial: the frame is refreshed with both waveforms");
-        check(!bringUp.empty() && bringUp.back().cmd == Cmd::masterActivation,
-              "partial: bring-up ends on the partial refresh");
+        std::size_t resets = 0;
+        for(auto const& c : bringUp) { resets += c.cmd == Cmd::swReset ? 1U : 0U; }
+        check(resets == 2, "partial: a SW reset before it, for the default voltages");
+        std::size_t refreshed = 0;
+        for(auto const& c : bringUp) { refreshed += c.cmd == Cmd::masterActivation ? 1U : 0U; }
+        check(refreshed == (Config::vcom == 0 ? 3U : 4U)
+                && bringUp.back().cmd == Cmd::masterActivation,
+              "partial: analog on, and one refresh with the partial waveform");
+        auto const cmdIs
+          = [](std::uint8_t cmd) { return [cmd](Command const& c) { return c.cmd == cmd; }; };
+        auto const red   = std::find_if(bringUp.begin(), bringUp.end(), cmdIs(Cmd::writeRamRed));
+        auto const table = std::find_if(bringUp.begin(), bringUp.end(), cmdIs(Cmd::writeLut));
+        check(red != bringUp.end() && table < red
+                && red->params == std::vector<std::uint8_t>(frameBytes, 0xFF),
+              "partial: that one starts from white");
+        check(Config::vcom == 0
+                || (table != bringUp.end() && (table + 1)->cmd == Cmd::writeVcom
+                    && (table + 1)->params == std::vector<std::uint8_t>{Config::vcom}),
+              "partial: the VCOM of its own goes with the LUT");
+        check(std::count_if(bringUp.begin(), bringUp.end(), cmdIs(Cmd::writeVcom))
+                == (Config::vcom == 0 ? 0 : 2),
+              "no VCOM is written unless one is configured");
+        auto const& waveform = Kvasir::Display::ssd1680_detail::partialLut;
+        check(waveform[0] == 0x00 && waveform[1] == 0x40 && waveform[36] == 0x00
+                && waveform[37] == 0x80,
+              "partial: a pixel that stays gets one frame");
+        check(waveform[12] == 0x80 && waveform[24] == 0x40, "partial: one that changes is driven");
     } else {
         check(rams == 1, "full: one refresh at bring-up");
         check(bringUp.size() == fullHead.size() + 2, "full: nothing else is sent");
@@ -516,6 +552,114 @@ void exercise(char const* name) {
         pump(UntilUp<Panel>{}, static_cast<int>(4 * Config::retryAfter.count()) + 10000);
         check(Panel::ready(), "and it still comes back once BUSY lets go");
     }
+
+    // A controller that lost its supply between two refreshes: BUSY high with nothing asked of it.
+    {
+        auto const failuresBefore = Panel::failures();
+        auto const mark           = MockBus::log.size();
+        pump(Never<Panel>{}, static_cast<int>(Config::busyTimeout.count()) + 1000);
+        check(Panel::ready() && MockBus::log.size() == mark, "at rest: nothing is sent");
+        auto const lostAt = FakeClock::now();
+        MockBusy::until   = lostAt + std::chrono::milliseconds{30};
+        pump(Never<Panel>{}, 60);
+        check(Panel::ready() && MockBus::log.size() == mark, "a short BUSY at rest is let pass");
+
+        MockBusy::stuck = true;
+        pump(Never<Panel>{}, 300);
+        check(!Panel::ready(), "one that stays high is a controller to start over");
+        check(MockReset::holdAt > lostAt, "with a reset, at once and not after busyTimeout");
+        MockBusy::stuck = false;
+        pump(UntilReady<Panel>{}, 10000);
+        auto const  back = commands(mark);
+        auto const* r    = lastRam(back);
+        check(Panel::ready() && Panel::failures() == failuresBefore, "it is up again, no failure");
+        check(r != nullptr && inkCount(*r) == 4, "with the picture that was showing");
+    }
+
+    // A refresh long after the last one has all of busyTimeout, not what is left of it since then.
+    {
+        auto const failuresBefore = Panel::failures();
+        pump(Never<Panel>{}, static_cast<int>(Config::busyTimeout.count()) + 1000);
+        check(screen.frame([&](auto& c) { c.clear(); }), "a frame after a long rest");
+        MockBusy::until = FakeClock::now() + std::chrono::milliseconds{50};
+        pump(UntilReady<Panel>{}, 10000);
+        check(Panel::ready() && Panel::failures() == failuresBefore, "a BUSY then is waited for");
+    }
+
+    // clean() is the way to get a picture back: a hardware reset, and no waiting for the retry.
+    {
+        auto const cleanAt = FakeClock::now();
+        Panel::clean();
+        pump(UntilReady<Panel>{}, 10000);
+        check(Panel::ready() && MockReset::holdAt > cleanAt, "clean() resets the controller");
+
+        MockBusy::stuck = true;
+        Panel::clean();
+        pump(Forever<Panel>{}, static_cast<int>(Config::busyTimeout.count()) + 2000);
+        check(Panel::failed(), "failed once more");
+        MockBusy::stuck     = false;
+        auto const failedAt = FakeClock::now();
+        Panel::clean();
+        pump(UntilUp<Panel>{}, 10000);
+        check(Panel::ready() && MockReset::holdAt - failedAt < std::chrono::milliseconds{5},
+              "clean() brings a failed panel up at once");
+        check(!MockBus::commandWhileBusy, "still no command while BUSY");
+    }
+
+    // sleep(): the refresh finishes, deep sleep is the last command, and BUSY high is no fault then.
+    {
+        auto const failuresBefore = Panel::failures();
+        check(Panel::drawable() && screen.frame(draw), "a last frame");
+        check(!Panel::drawable(), "not drawable while it is sent");
+        Panel::sleep();
+        check(!Panel::ready() && !Panel::asleep(), "not asleep before the refresh is over");
+        auto const mark = MockBus::log.size();
+        pump(Never<Panel>{}, 1000);
+        auto const last = commands(mark);
+        check(Panel::asleep() && !last.empty() && last.back().cmd == Cmd::deepSleep
+                && last.back().params == std::vector<std::uint8_t>{0x01},
+              "deep sleep is the last command");
+        if constexpr(Config::partial) {
+            auto const n = last.size();
+            check(n >= 3 && last[n - 2].cmd == Cmd::masterActivation
+                    && last[n - 3].cmd == Cmd::displayUpdateControl2
+                    && last[n - 3].params == std::vector<std::uint8_t>{0x03},
+                  "partial: with the analog part off before it");
+        }
+        check(!MockBus::commandWhileBusy, "after BUSY");
+        MockBusy::stuck  = true;
+        auto const quiet = MockBus::log.size();
+        pump(Never<Panel>{}, static_cast<int>(Config::busyTimeout.count()) + 1000);
+        check(Panel::asleep() && MockBus::log.size() == quiet
+                && Panel::failures() == failuresBefore,
+              "asleep, whatever BUSY does");
+
+        // awake again, with what was drawn meanwhile
+        MockBusy::stuck = false;
+        for(auto& page : Panel::pageRam()) { page.fill(0); }
+        Panel::pageRam()[0][0] = 1;
+        auto const mark2       = MockBus::log.size();
+        Panel::clean();
+        pump(UntilUp<Panel>{}, 10000);
+        auto const  woken = commands(mark2);
+        auto const* r     = lastRam(woken);
+        check(Panel::ready() && r != nullptr && inkCount(*r) == 1, "clean() wakes it, new picture");
+        auto const done = MockBus::log.size();
+        pump(Never<Panel>{}, 1000);
+        check(MockBus::log.size() == done, "once");
+
+        MockBusy::stuck = true;
+        Panel::clean();
+        pump(Forever<Panel>{}, static_cast<int>(Config::busyTimeout.count()) + 2000);
+        auto const failed = MockBus::log.size();
+        Panel::sleep();
+        pump(Never<Panel>{}, static_cast<int>(4 * Config::retryAfter.count()));
+        check(Panel::asleep() && MockBus::log.size() == failed, "a failed one is left alone");
+        MockBusy::stuck = false;
+        Panel::clean();
+        pump(UntilUp<Panel>{}, 10000);
+        check(Panel::ready(), "and wakes too");
+    }
 }
 
 struct FullConfig : Kvasir::Display::Ssd1680Defaults {};
@@ -531,6 +675,11 @@ struct PartialConfig : Kvasir::Display::Ssd1680Defaults {
     static constexpr int  gateLines   = 250;
     static constexpr bool partial     = true;
     static constexpr int  chunkRows   = 7;
+};
+
+/// An aged panel with a VCOM of its own.
+struct VcomConfig : PartialConfig {
+    static constexpr std::uint8_t vcom = 0x20;
 };
 
 template<typename Config>
@@ -551,6 +700,7 @@ int main(int          argc,
     exercise<Panel<FullConfig>>("SSD1680 2.9\"");
     exercise<Panel<FlipConfig>>("SSD1680 2.9\" upside down");
     exercise<Panel<PartialConfig>>("SSD1680 2.13\"");
+    exercise<Panel<VcomConfig>>("SSD1680 2.13\", own VCOM");
 
     return Kvasir::Test::finish();
 }

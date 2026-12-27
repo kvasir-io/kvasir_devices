@@ -358,7 +358,7 @@ namespace Kvasir { namespace I2C {
         /// The block's handshake waits that ran out of their bound (the chip's: RP IC_ENABLE_STATUS, SAM SYNCBUSY).
         static std::uint32_t waitsExhausted() { return Hw::waitsExhausted(); }
 
-        /// Times a start rewrote the block's timing for a device at another clock (PerDeviceClock only, 0 without).
+        /// Times a start rewrote the block's timing for a device at another clock (perDeviceClock only, 0 without).
         static std::uint32_t clockSwitches() {
             if constexpr(perDeviceClock) {
                 return Hw::clockSwitches();

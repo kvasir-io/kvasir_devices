@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp-10001-19",
+    "description": "udp-10001, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e59bc0102000000100a0800450000208ab6400001110db5cb007106e959bc019ea42711000c57be010000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-10001-20",
+    "description": "udp-10001, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "ffffffffffff02000000100a08004500002016c440004011e802cb007106ffffffff9ea42711000cfd19010000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-10001-21",
+    "description": "udp-10001, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e59bc0102000000100a0800450000208cba400001110bb1cb007106e959bc01e80c2711000c0e56010000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

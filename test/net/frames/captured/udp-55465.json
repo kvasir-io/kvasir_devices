@@ -1,0 +1,14 @@
+[
+  {
+    "name": "udp-55465-41",
+    "description": "udp-55465, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500004c7a22400040116bd5c6336401c6336441c1f7d8a9003854f3240104ec000000000000000054455354ee1ee5931611280000000567268b563dee1ee59416112800ee1ee59416112800",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

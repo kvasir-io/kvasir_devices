@@ -1,0 +1,24 @@
+[
+  {
+    "name": "udp-mdns-52",
+    "description": "udp-mdns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e0000fb02000000000208004500004158a84000011115d4c6336401e00000fbed2414e9002d0b6f0000000000010000000000000d6b76617369722d646576696365056c6f63616c0000018001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "udp-mdns-53",
+    "description": "udp-mdns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e0000fb020000000002080045000041ee9e400001117fddc6336401e00000fbb02c14e9002d0b6f0000000000010000000000000d6b76617369722d646576696365056c6f63616c0000018001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

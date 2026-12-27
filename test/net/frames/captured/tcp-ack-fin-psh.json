@@ -1,0 +1,14 @@
+[
+  {
+    "name": "tcp-ack-fin-psh-25",
+    "description": "tcp-ack-fin-psh, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef0001020000000002080045000034657d40004006809dc6336401c6336441aa021f91dd9841ff0eb13a8f8019003f54d000000101080a90465361f23db3e2",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

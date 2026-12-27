@@ -114,7 +114,7 @@ namespace Cy8cmbr3102Detail {
 /// **The configuration lives in flash, and nothing here writes it on its own.** A register
 /// written in 0x00..0x7E takes effect only after CTRL_CMD 2 (SAVE_CHECK_CRC: the part computes
 /// the CRC over 0..125, compares it with CONFIG_CRC and saves both if they match) and a reset
-/// (TRM 1.5, 1.5.80). The whole 128-byte block this description wants is `Configuration`,
+/// (TRM 1.5, 1.5.80). The whole 128-byte block this description wants is `configuration`,
 /// built at compile time from the template parameters with its CRC; the bring-up reads the
 /// stored CONFIG_CRC and `state().configured` says whether the part already holds exactly
 /// that. When it does not, the application requests `Provision` once (`set<Provision>(0)`):
@@ -124,7 +124,7 @@ namespace Cy8cmbr3102Detail {
 ///
 /// **It NAKs while it wakes.** In any low-power state the part NAKs the address match, wakes
 /// on it, and NAKs until it is active; the host "is expected to retry the transaction until it
-/// receives an ACK" (DS, I2C Communication Guidelines 2). `WakeRetries` puts a NAKed
+/// receives an ACK" (DS, I2C Communication Guidelines 2). `wakeRetries` puts a NAKed
 /// transaction on the wire again five times (SparkFun's count) before it counts as a NAK.
 /// The datasheet gives no wake-up time; the 10 ms between tries is not a datasheet figure.
 ///
@@ -151,8 +151,8 @@ namespace Cy8cmbr3102Detail {
 ///
 /// `Addr` is both the address this description talks to and the one the block stores. Only
 /// `SetAddress` changes the part's address, and after it the *type* has to change too.
-/// `Timing` may name `Refresh`, the REFRESH_INTERVAL written to the block (100 ms), and
-/// `Period`, how often Moisture is read (the refresh).
+/// `Timing` may name `refresh`, the REFRESH_INTERVAL written to the block (100 ms), and
+/// `period`, how often Moisture is read (the refresh).
 template<Address7                       Addr     = 0x37,
          std::uint8_t                   SensorId = 0,
          Cy8cmbr3102Detail::Sensitivity Sens     = Cy8cmbr3102Detail::Sensitivity::counts500PerPf,
@@ -297,7 +297,7 @@ struct Cy8cmbr3102 {
         std::uint16_t storedCrc{};                     ///< CONFIG_CRC as the part holds it
         CommandError  lastError{CommandError::none};   ///< CTRL_CMD_ERR at the bring-up
         bool          factoryDefaults{};               ///< SYSTEM_STATUS F_DEFAULT
-        bool          configured{};   ///< the part holds Configuration: nothing to provision
+        bool          configured{};   ///< the part holds `configuration`: nothing to provision
     };
 
     [[nodiscard]] static constexpr bool setup(Bytes  data,
@@ -419,7 +419,7 @@ struct Cy8cmbr3102 {
         struct Sample {
             CommandError  lastError{CommandError::none};   ///< CTRL_CMD_ERR
             std::uint16_t storedCrc{};                     ///< CONFIG_CRC
-            bool          configured{};                    ///< it is ConfigCrc
+            bool          configured{};                    ///< it is `configCrc`
         };
 
         [[nodiscard]] static constexpr Sample decode(Bytes data) {

@@ -1,0 +1,24 @@
+[
+  {
+    "name": "lan-eth-890d-8",
+    "description": "eth-890d, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "0180c200001c020000001003890d01f01a0002000000100870cb9f217f413a0200a10701ede0084fb741073ec773d0e7437b70a30e8e6c80cf790000000000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-eth-890d-9",
+    "description": "eth-890d, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "0180c200001c020000001003890d01f01a0002000000100870cb1ee930d26f9d95d4f4c77ddd6606869a414b0b9cec120da5198554421de845d00000000000000000000000000000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

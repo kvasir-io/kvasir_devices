@@ -1,0 +1,62 @@
+[
+  {
+    "name": "igmp-general-query",
+    "description": "An IGMPv2 general query (RFC 2236 section 2: type 0x11, to 224.0.0.1, TTL 1, with the IP Router Alert option of RFC 2113). The host has joined no group, so it answers nothing - but the message passed length and checksum and is counted as received, not lost without a word.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "01005e000001020000000002080046c00020000040000102d9e1c6336401e0000001940400001164ee9b00000000",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "notForUs": false,
+      "replies": 0,
+      "counters": {
+        "igmp_received": 1
+      }
+    }
+  },
+  {
+    "name": "igmp-query-with-a-wrong-checksum",
+    "description": "The same query with its checksum one bit off (RFC 2236 2.3: the checksum must be verified before the message is processed).",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "01005e000001020000000002080046c00020000040000102d9e1c6336401e0000001940400001164ee9a00000000",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": true,
+      "replies": 0,
+      "counters": {
+        "igmp_received": 0
+      }
+    }
+  },
+  {
+    "name": "igmp-message-of-four-bytes",
+    "description": "Four bytes where RFC 2236 section 2 has eight.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "01005e000001020000000002080046c0001c000040000102d9e5c6336401e0000001940400001164ee9b",
+    "mutate": false,
+    "expect": {
+      "malformed": true,
+      "replies": 0,
+      "counters": {
+        "igmp_received": 0
+      }
+    }
+  },
+  {
+    "name": "igmp-report-from-another-host",
+    "description": "Another host's membership report (type 0x16), which a host that is no router has no use for: received, nothing done.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "01005e000001020000000002080046c00020000040000102d9e1c6336401e00000019404000016000904e00000fb",
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 0,
+      "counters": {
+        "igmp_received": 1
+      }
+    }
+  }
+]

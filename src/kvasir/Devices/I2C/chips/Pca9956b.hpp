@@ -35,11 +35,11 @@ namespace Kvasir::I2C::Chips {
 /// Both are decoded against Table 9: 1 is the fault in each case. Bits 2, 1 and 0 are
 /// reserved and *read only* (Table 9: 1, 0, 1 by default), so a healthy part reads 0x05 and
 /// one with a latched LED error 0x45, and what a write puts in those bits does not matter --
-/// `Mode2::Initial` writes 0x00.
+/// `Mode2::initial` writes 0x00.
 ///
 /// The address is strapped over a wide range (three quinary, five-level pins giving 125 addresses,
 /// Tables 4 and 5), so it is a template parameter with no default: `Pca9956b<0x3F, 1000>`.
-/// `Addresses` therefore names only the one this instance is strapped to. Out of reset the part
+/// `addresses` therefore names only the one this instance is strapped to. Out of reset the part
 /// also answers the LED All Call address 0x70 and sub-address 1 at 0x77 (MODE1 0x89, Table 8;
 /// ALLCALLADR E0h, SUBADR1 EEh) -- the defaults of a TCA9548A and a BME280 -- so bring-up
 /// writes MODE1 = 0x00, as Linux's leds-pca995x does: both off, SLEEP clear, AI1:AI0 = 00.
@@ -99,7 +99,7 @@ struct Pca9956b {
             /// and the EFLAGn bits behind it stay set until CLRERR is written, so a
             /// channel that was driven before its current was set (LEDOUT's own Initial
             /// puts every channel in PWM mode, and IREF comes up at zero) leaves an error
-            /// behind that says nothing about the wiring. Write `Mode2` with `ClrErr` once
+            /// behind that says nothing about the wiring. Write `Mode2` with `clrErr` once
             /// the outputs are actually driven; after that the flag means what it says.
             ///
             /// Table 22 and the Remark in 7.3.14: a channel whose LDRx is 00, or whose PWM is under
@@ -149,7 +149,7 @@ struct Pca9956b {
     };
 
     /// MODE2 bit 4, write only and self-clearing: clears ERROR and every EFLAGn bit.
-    /// `set<Mode2>(Pca9956b::ClrErr)`.
+    /// `set<Mode2>(Pca9956b::clrErr)`.
     static constexpr std::uint8_t clrErr = 0x10;
 
     using Pwm  = Block<0x8A>;

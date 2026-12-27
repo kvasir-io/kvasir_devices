@@ -125,6 +125,7 @@ void all(std::uint8_t l) {
         ads.pinInterrupt();
     });
     check(!ads.ready() && got == 0, "ADS8675: RANGE_SEL not read back, no samples");
+    check(ads.link() == Kvasir::Link::absent, "ADS8675: absent");
 
     fresh(l);
     A::Ads131m0X<Bus, FakeClock, Spi::Cs, Spi::Drdy, Adc131Config> m0x{};

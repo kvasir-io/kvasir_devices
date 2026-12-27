@@ -1,0 +1,28 @@
+// A repeat longer than any one segment it repeats. RFC 2883 section 4, (3): "The left edge of the D-SACK block
+// specifies the first sequence number of the duplicate contiguous sequence, and the right edge of the D-SACK block
+// specifies the sequence number immediately following the last sequence in the duplicate contiguous sequence"; a sender
+// may join two segments when it sends again (Linux: tcp_retrans_try_collapse). Here two segments parked behind a hole
+// come again as one: the report covers both, not only the second, and the block that holds them follows it (section 4,
+// (4)).
+// stack: small
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 24000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 < . 501:1101(600) ack 1 win 24000
+   +0 > . 1:1(0) ack 1 <nop,nop,sack 501:1101>
+   +0 < . 1101:1701(600) ack 1 win 24000
+   +0 > . 1:1(0) ack 1 <nop,nop,sack 501:1701>
+ +.02 < . 501:1701(1200) ack 1 win 24000
+   +0 > . 1:1(0) ack 1 <nop,nop,sack 501:1701 501:1701>
+
+// The hole filled: everything is in order.
+ +.02 < . 1:501(500) ack 1 win 24000
+   +0 > . 1:1(0) ack 1701
+   +0 read(4, ..., 1700) = 1700

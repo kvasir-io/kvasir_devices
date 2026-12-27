@@ -1,0 +1,26 @@
+// shutdown(SHUT_RD) ends the receiving half for the application only: a read returns the end of the stream at once,
+// and nothing goes on the wire (RFC 9293 has no event for it - only CLOSE sends a FIN, section 3.10.4). Sending is
+// untouched: a write still leaves and is acknowledged, and close() afterwards is an ordinary active close
+// (FIN-WAIT-1, FIN-WAIT-2, TIME-WAIT on the peer's FIN; section 3.6, case 1).
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop,nop,wscale 3>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 3000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 shutdown(4, SHUT_RD) = 0
+   +0 read(4, ..., 300) = 0
+
+ +.02 write(4, ..., 1200) = 1200
+   +0 > P. 1:1201(1200) ack 1
+ +.02 < . 1:1(0) ack 1201 win 3000
+
+ +.02 close(4) = 0
+   +0 > F. 1201:1201(0) ack 1
+ +.02 < . 1:1(0) ack 1202 win 3000
+ +.02 < F. 1:1(0) ack 1202 win 3000
+   +0 > . 1202:1202(0) ack 2

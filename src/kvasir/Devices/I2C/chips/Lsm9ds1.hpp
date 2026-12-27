@@ -163,6 +163,10 @@ struct Lsm9ds1Ag {
 
     struct Motion {
         static constexpr auto period = outputPeriod;
+        /// It converts by itself, at 14.9 Hz or faster: this long without a new frame is a part that lost its
+        /// mode, and it is started again. After a dip of its supply it is in power-down (CTRL_REG1_G 0,
+        /// LSM9DS1.md:1535). An application that writes ODR 0 parks the group: period<Motion>(0).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// So the frames that said nothing new are counted (unchanged<Motion>()).
         static constexpr bool timestamped = true;
 
@@ -313,6 +317,9 @@ struct Lsm9ds1Mag {
 
     struct Field {
         static constexpr auto period = std::chrono::milliseconds{50};
+        /// It converts by itself at 80 Hz: this long without a new frame is a part that lost its mode, and it
+        /// is started again. After a dip of its supply it is in power-down (CTRL_REG3_M 03h, LSM9DS1.md:1620).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// So the frames that said nothing new are counted (unchanged<Field>()).
         static constexpr bool timestamped = true;
 

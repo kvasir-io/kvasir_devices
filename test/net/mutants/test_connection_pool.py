@@ -1,0 +1,60 @@
+"""Mutants the test `test_connection_pool` has to notice (tools/net_mutate.py)."""
+
+MUTANTS = [
+    {
+        'name': 'failure() names noListener before the driver is ready (TcpConnectionPool.hpp Port::failure)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''            return driverReady() ? BindFailure::noListener : BindFailure::notReady;''',
+        'new': '''            return BindFailure::noListener;''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+    {
+        'name': 'failure() names notReady after the driver is up (TcpConnectionPool.hpp Port::failure)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''            return driverReady() ? BindFailure::noListener : BindFailure::notReady;''',
+        'new': '''            return driverReady() && false ? BindFailure::noListener : BindFailure::notReady;''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+    {
+        'name': 'a refusal before ready() is reported as a failure (TcpConnectionPool.hpp Port::open)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''                if(!driverReady()) { return false; }''',
+        'new': '''                if(!driverReady() && false) { return false; }''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+    {
+        'name': 'every pass serves the first slot first (TcpConnectionPool.hpp forEachFrom)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''std::size_t at    = begin;''',
+        'new': '''std::size_t at    = 0;''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+    {
+        'name': 'a pass begins with the one served first in the last (TcpConnectionPool.hpp forEachFrom)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''{ begin = at; }''',
+        'new': '''{ begin = (at + MaxConnections - 1) % MaxConnections; }''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+    {
+        'name': 'a pass begins one slot further, free or not (TcpConnectionPool.hpp forEachFrom)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''{ begin = at; }''',
+        'new': '''{ begin = (begin + 1) % MaxConnections; }''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+    {
+        'name': 'a pass leaves out the last slot (TcpConnectionPool.hpp forEachFrom)',
+        'file': 'src/kvasir/Net/TcpConnectionPool.hpp',
+        'old': '''unvisited = MaxConnections; unvisited != 0;''',
+        'new': '''unvisited = MaxConnections; unvisited != 1;''',
+        'target': 'test_connection_pool',
+        'command': ['{build}/net/test_connection_pool'],
+    },
+]

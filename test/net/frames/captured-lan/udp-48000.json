@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp-48000-25",
+    "description": "udp-48000, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7e7f3f0200000010030800450000742c5d40004011620acb0071d3effe7f3fbb80bb8000609b8e223344550202003000020003cce5523b082bf5b70064a56adeba497e020000001003000072a3d401f616b562dfa23169fcb7d5debe424e47a81a453be573cb593f381cd44ea19470e27856865abbb6b96e37a6a6c494f748",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-48000-26",
+    "description": "udp-48000, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7e7f3f0200000010030800450000742ed6400040115f91cb0071d3effe7f3fbb80bb800060a12d223344550202003000010003b222948d293c8b9154a9037a651a467c020000001003000072a3d401a7fcf4cd5012b8ca7ee697667a2d4fba75ee2f88b15f17467237bf5ce343785e0a9960b544c0b8a9d64f7b5071bbcd0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp-48000-27",
+    "description": "udp-48000, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "01005e7e7f3f0200000010030800450000742f28400040115f3fcb0071d3effe7f3fbb80bb800060bc1d223344550202003000040003a62ad32980b6ffb95d48268041688e8802000000100300009e8034196a2934359db5a1588cb4169dfe4fbecfbe27e22781db95eef6298af03ad9400e73059e19e860bf51f1997971a58ec9ba",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

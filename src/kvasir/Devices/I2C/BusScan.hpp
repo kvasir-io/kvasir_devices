@@ -269,7 +269,7 @@ private:
 
     /// This turn may probe: every switch that is there is this scan's and set for the segment
     /// -- the segment's own on its channel, the others shut. One that is absent, or not set
-    /// within SelectTimeout, is taken to be not there: the scan goes on without it and leaves
+    /// within selectTimeout, is taken to be not there: the scan goes on without it and leaves
     /// its channels out.
     bool ready_() {
         if constexpr(hasSwitch) {

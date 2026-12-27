@@ -34,7 +34,7 @@
 ///     Epd::turn();                                      // once per loop turn
 ///     screen.frame([&](auto& c) { draw(c); });          // false while a refresh runs
 ///
-/// The canvas is landscape: `Width` is the gate lines (296), `Height` the source lines (128);
+/// The canvas is landscape: `width` is the gate lines (296), `height` the source lines (128);
 /// a portrait canvas would be 37 pages, more than MonoCanvasView's 32-bit dirty mask. The
 /// frame is repacked into the controller's layout `chunkRows` gate lines at a time while it
 /// is sent. Every command waits for BUSY low, and for the one before it to be off the bus (a
@@ -45,6 +45,14 @@
 /// (`failures()`); `retryAfter` later the panel is reset and brought up again, which resends
 /// the page RAM, so the picture that was showing comes back. While it keeps failing the pause
 /// doubles up to ten minutes (Kvasir::Retry); a bring-up that completes starts it over.
+///
+/// A controller that lost its supply while the MCU ran on (a dip, a supply switched off and on
+/// again) forgets its setup and may hold BUSY high, and then takes no command: only the reset line
+/// gets it back. So clean() resets it too, a failed one at once, and BUSY high for `restBusy` with
+/// nothing asked of the panel starts it over. After a dip the caller knows of: clean().
+///
+/// Before the supply is switched off: sleep(), and wait for asleep(). The picture stays on the
+/// glass; clean() or restart() wakes the panel.
 namespace Kvasir { namespace Display {
 
     /// SSD1680 datasheet, 10: Command Table.
@@ -58,12 +66,14 @@ namespace Kvasir { namespace Display {
         static constexpr std::uint8_t displayUpdateControl2 = 0x22;
         static constexpr std::uint8_t writeRamBw            = 0x24;
         static constexpr std::uint8_t writeLut              = 0x32;
-        static constexpr std::uint8_t writeDisplayOption    = 0x37;
-        static constexpr std::uint8_t borderWaveform        = 0x3C;
-        static constexpr std::uint8_t ramXRange             = 0x44;
-        static constexpr std::uint8_t ramYRange             = 0x45;
-        static constexpr std::uint8_t ramXCounter           = 0x4E;
-        static constexpr std::uint8_t ramYCounter           = 0x4F;
+        static constexpr std::uint8_t writeVcom             = 0x2C;
+        static constexpr std::uint8_t writeRamRed = 0x26;   ///< black/white: the picture before
+        static constexpr std::uint8_t writeDisplayOption = 0x37;
+        static constexpr std::uint8_t borderWaveform     = 0x3C;
+        static constexpr std::uint8_t ramXRange          = 0x44;
+        static constexpr std::uint8_t ramYRange          = 0x45;
+        static constexpr std::uint8_t ramXCounter        = 0x4E;
+        static constexpr std::uint8_t ramYCounter        = 0x4F;
     };
 
     /// Defaults for a panel config; a config derives from this and redeclares what it sets.
@@ -78,6 +88,11 @@ namespace Kvasir { namespace Display {
         /// Partial refresh after one full refresh at bring-up: fast, no flash, ghosting
         /// that clean() clears.
         static constexpr bool partial = false;
+
+        /// The VCOM as R2Ch takes it (20h: -0.8 V); 0: the OTP's for a full refresh, the reset value for
+        /// a partial one. An aged panel may want its own. By eye after a dozen partial refreshes: old
+        /// digits left dark on white ask for a higher value, a background that greys for a lower one.
+        static constexpr std::uint8_t vcom = 0;
 
         /// Gate lines per SPI transfer (`chunkRows * sourceLines / 8` bytes of RAM).
         static constexpr int chunkRows = 16;
@@ -106,6 +121,10 @@ namespace Kvasir { namespace Display {
             return r;
         }();
 
+        /// The partial waveform: the picture before (RAM 0x26) and the new one pick a LUT per pixel (6.5,
+        /// Table 6-5). LUT 1 and 2 drive a pixel that changes; LUT 0 and 3 give one that stays a single
+        /// frame. Driving those in full too leaves worse ghosts: white gets whiter than what was just
+        /// erased, and black that stood for long gets too deep for one refresh to erase.
         /// Five LUTs of twelve groups, the group timings, frame rates, XON.
         inline constexpr std::array<std::uint8_t, 153> partialLut{
           // clang-format off
@@ -210,6 +229,9 @@ namespace Kvasir { namespace Display {
         using PageBytes = std::array<std::uint8_t, static_cast<std::size_t>(width)>;
         using PageRam   = std::span<PageBytes, static_cast<std::size_t>(pages)>;
 
+        /// BUSY high this long at rest is a controller that lost its state.
+        static constexpr std::chrono::milliseconds restBusy{100};
+
         static constexpr std::chrono::milliseconds resetPulse{10};
         static constexpr std::chrono::milliseconds resetToCommand{10};
 
@@ -245,19 +267,42 @@ namespace Kvasir { namespace Display {
           0x80,
           0};
 
-        static constexpr std::array<u8, 8> fullBytes{Ssd1680Cmd::borderWaveform,
-                                                     1,
-                                                     0x05,
-                                                     0,
-                                                     Ssd1680Cmd::displayUpdateControl2,
-                                                     1,
-                                                     0xF7,
-                                                     0};
+        static constexpr auto vcomBytes = [] {
+            if constexpr(Config::vcom != 0) {
+                return std::array<u8, 4>{Ssd1680Cmd::writeVcom, 1, Config::vcom, 0};
+            } else {
+                return std::array<u8, 0>{};
+            }
+        }();
+
+        /// R22h: F7h loads the waveform with its VCOM and displays. With a VCOM of our own in two
+        /// steps, B1h loads and C7h displays, and the VCOM between them.
+        static constexpr auto fullBytes = [] {
+            constexpr std::array<u8, 4> border{Ssd1680Cmd::borderWaveform, 1, 0x05, 0};
+            if constexpr(Config::vcom != 0) {
+                return ssd1680_detail::join(
+                  border,
+                  std::array<u8, 7>{Ssd1680Cmd::displayUpdateControl2,
+                                    1,
+                                    0xB1,
+                                    0,
+                                    Ssd1680Cmd::masterActivation,
+                                    0,
+                                    0},
+                  vcomBytes,
+                  std::array<u8, 4>{Ssd1680Cmd::displayUpdateControl2, 1, 0xC7, 0});
+            } else {
+                return ssd1680_detail::join(
+                  border,
+                  std::array<u8, 4>{Ssd1680Cmd::displayUpdateControl2, 1, 0xF7, 0});
+            }
+        }();
 
         static constexpr auto partialBytes
           = ssd1680_detail::join(std::array<u8, 2>{Ssd1680Cmd::writeLut, 153},
                                  ssd1680_detail::partialLut,
                                  std::array<u8, 1>{0},
+                                 vcomBytes,
                                  std::array<u8, 13>{Ssd1680Cmd::writeDisplayOption,
                                                     10,
                                                     0x00,
@@ -309,16 +354,37 @@ namespace Kvasir { namespace Display {
                                                         0x00,
                                                         0};
 
+        /// Deep sleep mode 1 (10: Command Table, R10h), the last step before the supply goes (9.1);
+        /// BUSY stays high in it, and only the reset line ends it.
+        /// With partial the analog part is on between refreshes: off first (R22h: 03h). No full refresh
+        /// here: on an aged panel its white greys within seconds, a partial picture's does not.
+        static constexpr auto sleepBytes = [] {
+            constexpr std::array<u8, 4> sleep{Ssd1680Cmd::deepSleep, 1, 0x01, 0};
+            if constexpr(Config::partial) {
+                return ssd1680_detail::join(std::array<u8, 7>{Ssd1680Cmd::displayUpdateControl2,
+                                                              1,
+                                                              0x03,
+                                                              0,
+                                                              Ssd1680Cmd::masterActivation,
+                                                              0,
+                                                              0},
+                                            sleep);
+            } else {
+                return sleep;
+            }
+        }();
+
         static constexpr std::array<u8, 3> activateBytes{Ssd1680Cmd::masterActivation, 0, 0};
 
         static_assert(Dcs::Script::wellFormed(commonBytes) && Dcs::Script::wellFormed(fullBytes)
                       && Dcs::Script::wellFormed(partialBytes)
-                      && Dcs::Script::wellFormed(windowBytes)
+                      && Dcs::Script::wellFormed(windowBytes) && Dcs::Script::wellFormed(sleepBytes)
                       && Dcs::Script::wellFormed(activateBytes));
 
         enum class Kind : u8 {
             script,     ///< send a Dcs::Script, each command after BUSY
             ram,        ///< write RAM: the command, then the frame repacked in chunks
+            white,      ///< the RAM of the picture before, all white
             waitIdle,   ///< BUSY low: the refresh the activation started is over
         };
 
@@ -332,25 +398,43 @@ namespace Kvasir { namespace Display {
         static constexpr Item partialInit{Kind::script, Dcs::Script{partialBytes}};
         static constexpr Item window{Kind::script, Dcs::Script{windowBytes}};
         static constexpr Item ram{Kind::ram, {}};
+        static constexpr Item white{Kind::white, {}};
         static constexpr Item activate{Kind::script, Dcs::Script{activateBytes}};
         static constexpr Item waitIdle{Kind::waitIdle, {}};
 
+        static constexpr std::array<Item, 1> goToSleep{
+          Item{Kind::script, Dcs::Script{sleepBytes}}
+        };
+
         static constexpr std::array<Item, 4> refresh{window, ram, activate, waitIdle};
 
-        /// Also clean(): a full refresh, then with partial the partial waveform.
-        static constexpr std::array<Item, Config::partial ? 12 : 6> bringUp = [] {
-            std::array<Item, Config::partial ? 12 : 6> p{};
-            std::size_t                                i = 0;
-            for(auto const& it : {common, full, window, ram, activate, waitIdle}) { p[i++] = it; }
+        /// After every reset, clean()'s too: a full refresh, then with partial the partial waveform and
+        /// one refresh with it. The SW reset between them is wanted: it clears the gate, source and
+        /// VCOM voltages (R03h, R04h, R2Ch) the full refresh loaded from the OTP with its waveform
+        /// (6.7: WS bytes 154 to 158), with which the white greys. That one refresh starts from white, so
+        /// it drives all of the black alike, whatever RAM 0x26 held.
+        static constexpr auto bringUp = [] {
             if constexpr(Config::partial) {
-                for(auto const& it : {common, partialInit, window, ram, activate, waitIdle}) {
-                    p[i++] = it;
-                }
+                return std::array<Item, 14>{common,
+                                            full,
+                                            window,
+                                            ram,
+                                            activate,
+                                            waitIdle,
+                                            common,
+                                            partialInit,
+                                            window,
+                                            white,
+                                            window,
+                                            ram,
+                                            activate,
+                                            waitIdle};
+            } else {
+                return std::array<Item, 6>{common, full, window, ram, activate, waitIdle};
             }
-            return p;
         }();
 
-        enum class State : u8 { resetAssert, resetRelease, running, ready, failed };
+        enum class State : u8 { resetAssert, resetRelease, running, ready, failed, asleep };
 
         /// What is on the bus: a command (with its parameters) or a RAM chunk.
         enum class Tx : u8 { idle, command, data };
@@ -359,18 +443,20 @@ namespace Kvasir { namespace Display {
           = static_cast<std::size_t>(Config::chunkRows) * static_cast<std::size_t>(rowBytes);
 
         // Zero-initialised (nothing copied from flash); a zero frame is white.
-        static inline State                             state_{State::resetAssert};
-        static inline Tx                                tx_{Tx::idle};
-        static inline Kvasir::ResetPulse<Reset, Clock>  reset_{};
-        static inline std::span<Item const>             program_{};
-        static inline std::size_t                       item_{};
-        static inline std::size_t                       pos_{};   ///< script offset, or gate line
-        static inline bool                              ramStarted_{};
-        static inline bool                              cleanRequested_{};
-        static inline bool                              drawnWhileBusy_{};
-        static inline tp                                settled_{};
-        static inline std::uint32_t                     refreshes_{};
-        static inline std::array<std::byte, chunkBytes> chunk_{};
+        static inline State                            state_{State::resetAssert};
+        static inline Tx                               tx_{Tx::idle};
+        static inline Kvasir::ResetPulse<Reset, Clock> reset_{};
+        static inline std::span<Item const>            program_{};
+        static inline std::size_t                      item_{};
+        static inline std::size_t                      pos_{};   ///< script offset, or gate line
+        static inline bool                             ramStarted_{};
+        static inline bool                             cleanRequested_{};
+        static inline bool                             sleepRequested_{};
+        static inline bool                             drawnWhileBusy_{};
+        static inline tp                               settled_{};
+        static inline tp            restedAt_{};   ///< BUSY last seen low at rest
+        static inline std::uint32_t refreshes_{};
+        static inline std::array<std::byte, chunkBytes>             chunk_{};
         static inline std::array<PageBytes, std::size_t{pages}>     ram_{};
         static inline std::array<std::uint32_t, std::size_t{pages}> hashes_{};
         static inline Kvasir::Retry<
@@ -415,22 +501,40 @@ namespace Kvasir { namespace Display {
             return false;
         }
 
-        static void start(std::span<Item const> program) {
+        static void start(std::span<Item const> program,
+                          tp                    now) {
             for(std::size_t p = 0; p < std::size_t{pages}; ++p) { hashes_[p] = hash(ram_[p]); }
             program_    = program;
             item_       = 0;
             pos_        = 0;
             ramStarted_ = false;
+            settled_    = now;   // busyTimeout counts from here, not from the last refresh
             state_      = State::running;
         }
 
-        static void finishItem() {
+        /// From the reset pulse on, with the picture in the page RAM; the health stays what it was.
+        static void reset() {
+            state_          = State::resetAssert;
+            tx_             = Tx::idle;
+            cleanRequested_ = false;
+            sleepRequested_ = false;
+            drawnWhileBusy_ = false;
+            Bus::clearError();
+        }
+
+        static void finishItem(tp now) {
             ++item_;
             pos_        = 0;
             ramStarted_ = false;
             if(item_ >= program_.size()) {
-                state_ = State::ready;
-                up_    = true;
+                if(program_.data() == goToSleep.data()) {
+                    state_          = State::asleep;
+                    sleepRequested_ = false;
+                    return;
+                }
+                state_    = State::ready;
+                restedAt_ = now;
+                up_       = true;
                 ++refreshes_;
                 if(retry_.pending) { retry_.succeeded(); }
             }
@@ -498,7 +602,7 @@ namespace Kvasir { namespace Display {
                     auto      pos = pos_;
                     Dcs::Step step{};
                     if(!item.script.next(pos, step)) {
-                        finishItem();
+                        finishItem(now);
                         return;
                     }
                     if(!controllerIdle(now)) { return; }
@@ -508,19 +612,27 @@ namespace Kvasir { namespace Display {
                 break;
 
             case Kind::ram:
+            case Kind::white:
                 if(!ramStarted_) {
                     if(!controllerIdle(now)) { return; }
                     ramStarted_ = true;
-                    command(Ssd1680Cmd::writeRamBw, {}, now);
+                    command(item.kind == Kind::ram ? Ssd1680Cmd::writeRamBw
+                                                   : Ssd1680Cmd::writeRamRed,
+                            {},
+                            now);
                     return;
                 }
                 if(pos_ >= std::size_t{width}) {
-                    finishItem();
+                    finishItem(now);
                     return;
                 }
                 {
                     auto const rows = std::min(Config::chunkRows, width - static_cast<int>(pos_));
-                    repack(static_cast<int>(pos_), rows);
+                    if(item.kind == Kind::ram) {
+                        repack(static_cast<int>(pos_), rows);
+                    } else {
+                        chunk_.fill(std::byte{0xFF});
+                    }
                     pos_ += static_cast<std::size_t>(rows);
                     if(!Bus::writeData(std::span<std::byte const>{chunk_}.first(
                          static_cast<std::size_t>(rows) * std::size_t{rowBytes})))
@@ -533,23 +645,28 @@ namespace Kvasir { namespace Display {
                 break;
 
             case Kind::waitIdle:
-                if(controllerIdle(now)) { finishItem(); }
+                if(controllerIdle(now)) { finishItem(now); }
                 break;
             }
         }
 
     public:
         static void restart() {
-            state_          = State::resetAssert;
-            tx_             = Tx::idle;
-            up_             = false;
-            cleanRequested_ = false;
-            drawnWhileBusy_ = false;
-            Bus::clearError();
+            up_ = false;
+            reset();
         }
 
         /// A frame may be drawn.
-        [[nodiscard]] static bool ready() { return state_ == State::ready && !cleanRequested_; }
+        [[nodiscard]] static bool ready() {
+            return state_ == State::ready && !cleanRequested_ && !sleepRequested_;
+        }
+
+        /// The page RAM is not being sent: ready(), and also before a bring-up, failed or asleep,
+        /// when what is drawn shows with the next bring-up.
+        [[nodiscard]] static bool drawable() { return state_ != State::running; }
+
+        /// sleep() is done: the supply may go.
+        [[nodiscard]] static bool asleep() { return state_ == State::asleep; }
 
         /// The transfer/contract state: BUSY timed out or the bus failed, and nothing is sent until
         /// the panel is brought up again, retryAfter later (doubling while it keeps failing). Not
@@ -574,14 +691,26 @@ namespace Kvasir { namespace Display {
         /// The pages drawn into: refreshed only if one differs from what was last sent.
         static void pagesChanged(std::uint32_t pagesArg) {
             if(state_ == State::ready) {
-                if(differs(pagesArg)) { start(refresh); }
+                if(differs(pagesArg)) { start(refresh, Clock::now()); }
             } else if(pagesArg != 0) {
                 drawnWhileBusy_ = true;
             }
         }
 
-        /// A full refresh at the next opportunity: clears partial-refresh ghosting.
-        static void clean() { cleanRequested_ = true; }
+        /// A reset and a full refresh at the next opportunity, a failed panel's too: clears
+        /// partial-refresh ghosting, and gets back a controller that lost its supply.
+        /// One about to be brought up anyway has it coming.
+        static void clean() {
+            sleepRequested_ = false;
+            if(state_ == State::resetAssert || state_ == State::resetRelease) { return; }
+            cleanRequested_ = true;
+        }
+
+        /// Deep sleep once the refresh that runs is over; a failed panel is left alone from here on.
+        static void sleep() {
+            cleanRequested_ = false;
+            sleepRequested_ = state_ != State::asleep;
+        }
 
         /// From the main loop; runs the bus's turn() too.
         static void turn() {
@@ -594,27 +723,38 @@ namespace Kvasir { namespace Display {
                 break;
 
             case State::resetRelease:
-                if(reset_.done(now)) {
-                    settled_ = now;
-                    start(bringUp);
-                }
+                if(reset_.done(now)) { start(bringUp, now); }
                 break;
 
             case State::running: run(now); break;
 
             case State::ready:
+                if(!Busy::busy()) { restedAt_ = now; }
                 if(cleanRequested_) {
-                    cleanRequested_ = false;
-                    drawnWhileBusy_ = false;
-                    start(bringUp);
+                    reset();
+                } else if(sleepRequested_) {
+                    start(goToSleep, now);
+                } else if(now > restedAt_ + restBusy) {
+                    UC_LOG_W("{}: BUSY high at rest, the controller lost its state: resetting it",
+                             name);
+                    reset();
                 } else if(drawnWhileBusy_) {
                     drawnWhileBusy_ = false;
-                    if(differs(0xFFFF'FFFFU)) { start(refresh); }
+                    if(differs(0xFFFF'FFFFU)) { start(refresh, now); }
                 }
                 break;
 
             case State::failed:
-                if(retry_.due(now)) { restart(); }
+                if(sleepRequested_) {
+                    state_          = State::asleep;
+                    sleepRequested_ = false;
+                } else if(cleanRequested_ || retry_.due(now)) {
+                    restart();
+                }
+                break;
+
+            case State::asleep:
+                if(cleanRequested_) { reset(); }
                 break;
             }
         }

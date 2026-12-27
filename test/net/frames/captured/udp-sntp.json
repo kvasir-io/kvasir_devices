@@ -1,0 +1,26 @@
+[
+  {
+    "name": "udp-sntp-60",
+    "description": "udp-sntp, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500004cf07340003611ed1fcb007198c6336441007bde4a00380b24240200e7000000d80000003011fd0e25ee1ee57bea3b710400000568a772b28dee1ee595983addffee1ee595983d244e",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  },
+  {
+    "name": "udp-sntp-61",
+    "description": "udp-sntp, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500004cf92240003611e470cb007198c6336441007bdf9200381b5e240200e7000000d80000003511fd0e25ee1ee57bea3b7104000005a8a824a5c8ee1ee5d5988d04c7ee1ee5d59890f6ac",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  }
+]

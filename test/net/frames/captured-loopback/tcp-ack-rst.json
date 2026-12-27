@@ -1,0 +1,34 @@
+[
+  {
+    "name": "lo-tcp-ack-rst-27",
+    "description": "tcp-ack-rst, as dissected by tshark",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "0000000000000000000000000800450000280000400040063cce7f0000017f00000146b3a94400000000474c68d05014000011ba0000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-tcp-ack-rst-28",
+    "description": "tcp-ack-rst, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "0000000000000000000000000800450000347deb40004006bed67f0000017f000001a2ec46a0f2d6ed070d469f1a8014005dfe2800000101080a787e07dc2917a5c0",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

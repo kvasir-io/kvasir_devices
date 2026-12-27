@@ -20,7 +20,7 @@ namespace Kvasir::I2C::Chips {
 /// PWR_CTRL 0x7D.
 ///
 /// Bring-up is a fixed sequence and reads as one here: CHIP_ID; a softreset (CMD 0x7E = 0xB6,
-/// then StartupDelay again for the boot phase), because writing INIT_CTRL = 0x01 "must not be
+/// then startupDelay again for the boot phase), because writing INIT_CTRL = 0x01 "must not be
 /// performed more than once after POR or softreset" (4.2) and a bring-up after a lost part
 /// comes without a power cycle; disable advanced power save,
 /// wait (450 us, so one millisecond -- a Step delay is whole milliseconds), open the
@@ -107,6 +107,10 @@ struct Bma456 {
 
     struct Motion {
         static constexpr auto period = std::chrono::milliseconds{20};   ///< the 50 Hz ODR
+        /// It converts by itself: this long without a new frame is a part that lost its mode, and it is
+        /// started again. After a dip of its supply the accelerometer is off (PWR_CTRL, BMA456.md:632). An
+        /// application that clears acc_en with PowerControl parks the group: period<Motion>(0).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
 
         static constexpr std::array steps{
           Engine::Step::read(

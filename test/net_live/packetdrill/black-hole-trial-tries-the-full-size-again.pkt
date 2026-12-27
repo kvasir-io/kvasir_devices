@@ -1,0 +1,36 @@
+// A path that swallows full-size segments and says nothing (RFC 4821 section 1, "black hole"): after three timeouts of
+// the same segment the stack sends half the size. That is a trial, not a verdict - three timeouts are as likely loss -
+// so once the smaller size got through, the next segment has the full size again: RFC 8899 section 5.1.2 takes a size
+// as failed only after MAX_PROBES (3) of its own probes. The path here lost three segments and is well again: the full
+// size arrives and stays. Linux lowers the size at its timeout only with net.ipv4.tcp_mtu_probing set
+// (tcp_mtu_probing, net/ipv4/tcp_timer.c); it is 0 by default.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 30000 <mss 1400,sackOK,nop,nop>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.05 < . 1:1(0) ack 1 win 30000
+   +0 accept(3, ..., ...) = 4
+
+   +0 write(4, ..., 1400) = 1400
+   +0 > P. 1:1401(1400) ack 1
+   +1 > P. 1:1401(1400) ack 1
+   +2 > P. 1:1401(1400) ack 1
+
+// The third timeout: half the size, and it gets through.
+   +4 > P. 1:701(700) ack 1
+ +.05 < . 1:1(0) ack 701 win 30000
+   +0 > P. 701:1401(700) ack 1
+ +.05 < . 1:1(0) ack 1401 win 30000
+
+// The full size again: 1300 octets are one segment of it, and leave at once. (Were the size still halved, 700 of them
+// would, and the rest would wait for the acknowledgement: Nagle's rule, RFC 9293 section 3.7.4.) Acknowledged, it
+// stays.
+ +.05 write(4, ..., 1300) = 1300
+   +0 > P. 1401:2701(1300) ack 1
+ +.05 < . 1:1(0) ack 2701 win 30000
+ +.05 write(4, ..., 1300) = 1300
+   +0 > P. 2701:4001(1300) ack 1
+ +.05 < . 1:1(0) ack 4001 win 30000

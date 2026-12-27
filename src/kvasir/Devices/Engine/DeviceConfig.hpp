@@ -64,9 +64,9 @@ struct EngineDefaults {
     /// what the group's `readBack` says) this often, and readBackDelay after each write. A part that was reset
     /// without dropping off the bus -- its reset pin pulsed, a supply dip it rode through -- answers on with its
     /// power-up registers, and nothing but a read-back can tell. A register that does not hold what it was written
-    /// has the part configured again, and bringUps() counts it: brought up again when the chip's Init writes
+    /// has the part configured again, and bringUps() counts it: brought up again when the chip's `init` writes
     /// registers, else every write group written again in the description's order (Engine::configureAgain). A
-    /// group's own VerifyDelay / VerifyInterval stand where it states them. 0: only the groups that ask are read
+    /// group's own verifyDelay / verifyInterval stand where it states them. 0: only the groups that ask are read
     /// back. Only for a chip whose registers read back as written: one that does not (a write-only or
     /// self-clearing register, a status bit in the byte) says so first (`readBack = false`, or a `verify()`), or
     /// it is configured again at every interval.

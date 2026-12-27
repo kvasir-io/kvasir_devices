@@ -1,0 +1,13 @@
+[
+  {
+    "name": "lan-udp6-dhcpv6-server-52",
+    "description": "udp6-dhcpv6-server, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "33330001000202000000100f86dd6000000000341140fe80000000000000000000fffe00100fff0200000000000000000000000100020222022300340d3701cbf3890001000a0003000102000000100f000800020000000e00000003000c6b766e640000000000000000",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

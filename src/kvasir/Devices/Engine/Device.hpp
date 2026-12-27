@@ -37,12 +37,12 @@
 /// application keeps its objects. Static storage is what an interrupt that must reach the
 /// device or a second core asks for -- not the engine.
 ///
-/// What a write group may add beyond Value/Bytes/encode:
-///   Items         -- one dirty bit and one Value each: set<W>(i, v)
-///   Initial       -- written after every bring-up unless the application set one first
-///   Period        -- rewritten cyclically: the items set so far (all of them with Initial);
+/// What a write group may add beyond Value/bytes/encode:
+///   items         -- one dirty bit and one Value each: set<W>(i, v)
+///   initial       -- written after every bring-up unless the application set one first
+///   period        -- rewritten cyclically: the items set so far (all of them with initial);
 ///                    one never set is left at the chip's own value
-///   Transient     -- a one-shot command, not a state: NOT re-sent after a reset. Everything
+///   transient     -- a one-shot command, not a state: NOT re-sent after a reset. Everything
 ///                    else the application has written is, because the chip came back at its
 ///                    defaults (an EEPROM page write and setting a clock are the exceptions).
 ///   encode() may return std::array<Step, N> instead of a Step: the item is N transactions
@@ -51,22 +51,22 @@
 ///                    re-dirties the item and the sequence starts again from its first step.
 ///                    Not compatible with the read-back verify below. (An SSD1306 page: the
 ///                    window command, then the RAM bytes behind it.)
-///   VerifyDelay   -- read the register back this long after writing it
-///   VerifyInterval-- and look again this often
+///   verifyDelay   -- read the register back this long after writing it
+///   verifyInterval-- and look again this often
 ///   verify(Kvasir::Bytes written, Kvasir::Bytes readBack) -- what counts as a
 ///                    match, when bytewise equality does not (a self-clearing bit, a status
 ///                    bit sharing the byte). Spell the type out: the group's own Bytes member
 ///                    shadows it. A mismatch of a state has the part configured again (it
 ///                    lost its registers; bringUps() counts it): brought up again when the
-///                    chip's Init writes registers, else every write group written again in
-///                    the order of Writes. A mismatch of a Transient command sends that item
+///                    chip's `init` writes registers, else every write group written again in
+///                    the order of Writes. A mismatch of a `transient` command sends that item
 ///                    again. Either at most maxRetries times in a row.
 ///   readBack      -- whether the Config's readBackInterval (EngineDefaults) reads this group
 ///                    back: false for a register that does not read back as written, true for
 ///                    a part without registers that returns what it was sent. Unsaid: a state
 ///                    written in one transaction to a register is read back.
 ///
-/// What a cyclic read group may add beyond Period/Steps/Sample/decode:
+/// What a cyclic read group may add beyond period/steps/Sample/decode:
 ///   prepare()     -- may return a std::size_t instead of void: how many bytes this run
 ///                    reads, so one description serves a four-byte and a sixty-four-byte
 ///                    read. Such a group has exactly one read step.
@@ -80,7 +80,7 @@
 ///                    step's most: a GNSS receiver's "bytes available", then that many of
 ///                    its stream. A count of 0 skips the transaction; decode sees the buffer
 ///                    up to the counted read's offset + count.
-///   periodNow(Sample const&) -- the wait after this answer, instead of the constant Period
+///   periodNow(Sample const&) -- the wait after this answer, instead of the constant period
 ///                    (which stays as the compile-time "this group is cyclic" and the first
 ///                    deadline). A touch controller polled every 50 ms while a finger is
 ///                    down and every 100 ms when the glass is idle. 0 parks the group until
@@ -91,25 +91,42 @@
 ///                    controller's "no new data" bit and a repeated "no finger" stop waking
 ///                    a reader that watches seq. A group takes the chip State or the
 ///                    previous Sample, not both.
-///   Timestamped   -- keep stamp<G>(), the Clock::time_point the chip's answer arrived on the
+///   timestamped   -- keep stamp<G>(), the Clock::time_point the chip's answer arrived on the
 ///                    bus, from the interrupt that completed it rather than the loop turn
 ///                    that noticed. A group with the decode above keeps it anyway, together
 ///                    with unchanged<G>(); every other read group carries neither and pays
 ///                    nothing for them.
+///   staleAfter    -- `static constexpr auto staleAfter = std::chrono::seconds{30};`: how long
+///                    the group may go without a new sample -- `unchanged`, rejected, a check
+///                    step never ready, a read that fails -- before the part counts as stuck. A
+///                    part can acknowledge everything and deliver nothing (it lost its supply for
+///                    a moment and is idle, in power-down, wedged), and valid() would stay true
+///                    with the last sample for ever. Past the limit the device is `starting` and
+///                    not valid(), says so once, and is brought up again (its reset line, its
+///                    Init, every value it was told), again after 2, 4, 8, 8, ... limits, until a
+///                    sample comes; bringUps() counts each. For a part that converts by itself
+///                    all the time (a motion sensor, a CO2 sensor), several of its slowest
+///                    conversions long. Not for one that may have nothing to say for hours: a
+///                    touch controller, a receiver, a clock whose oscillator has stopped. An
+///                    application that puts the part into power-down parks the group with
+///                    period<G>(0): a parked group is not judged. The time counts from the
+///                    end of the first run that brought nothing and is looked at when a run
+///                    ends: one empty run is never enough, and the last sample can be older
+///                    than the limit by two runs, each with its period and its retries.
 ///
-///   ConfirmChange -- `static constexpr std::uint8_t ConfirmChange = N;` (or the Config's, for
+///   confirmChange -- `static constexpr std::uint8_t confirmChange = N;` (or the Config's, for
 ///                    the groups in its `using Confirm = List<...>;`): a changed reading is
 ///                    decoded only once a second read agrees, or after N that did not. For
 ///                    level registers (an expander's inputs), where a bad read is a burst of
 ///                    false edges. The re-reads are the run's retries: N <= maxRetries.
 ///
 /// What a description may add for a part that NAKs while it wakes:
-///   WakeRetries   -- `static constexpr std::uint8_t WakeRetries = N;`: a NAKed transaction is
-///                    put on the wire again up to N times, WakeRetryDelay apart (default 1 ms,
+///   wakeRetries   -- `static constexpr std::uint8_t wakeRetries = N;`: a NAKed transaction is
+///                    put on the wire again up to N times, wakeRetryDelay apart (default 1 ms,
 ///                    the gate let go meanwhile), before it counts as a NAK -- towards
 ///                    errors(), presence and the failure policy. The retries count nowhere
 ///                    but wakeRetryCount(). A CY8CMBR3xxx NAKs until it has woken from its
-///                    sleep; a description without WakeRetries pays nothing for it.
+///                    sleep; a description without wakeRetries pays nothing for it.
 ///
 /// The chip descriptions are in chips/.
 namespace Kvasir::Engine {
@@ -134,10 +151,10 @@ namespace Detail {
 /// faultBackoffResetOn, faultsBeforeReinit, inFlightTimeout, unidentifiedRetry, readBackInterval,
 /// readBackDelay) - lowerCamel: a
 /// member spelled otherwise is not read, and the default applies without a word; `Reset` is a line
-/// with hold()/release() (any GPIO reset callable) for a chip that declares ResetLow/ResetSettle.
+/// with hold()/release() (any GPIO reset callable) for a chip that declares resetLow/resetSettle.
 ///
 /// What a run-time caller may change: `period<G>(ms)` sets a cyclic read group's period from
-/// then on (0 parks it until request<G>() asks; the description's Period stays the nominal
+/// then on (0 parks it until request<G>() asks; the description's period stays the nominal
 /// rate the bus load is computed from).
 ///
 /// The chip's code is DeviceCore's; this adds what only this device has, as DeviceOps (Hooks).
@@ -175,7 +192,7 @@ accepts<ChipT> struct Device
 
     /// Config's `static bool enabled();` takes the part offline for a reason the bus cannot see
     /// (a module not fitted), as an inactive bridge would, and combines with one. It comes back
-    /// as `WhileDisabled` says: `unpowered` (default, brought up again) or `disconnected`.
+    /// as `whileDisabled` says: `unpowered` (default, brought up again) or `disconnected`.
     ///     struct Config {
     ///         static constexpr std::uint8_t address = 0x49;
     ///         static bool enabled() { return slots.fitted(2); }
@@ -218,7 +235,7 @@ accepts<ChipT> struct Device
     static constexpr std::uint8_t maxRetries
       = static_cast<std::uint8_t>(KVASIR_CONFIG_OR(Config, maxRetries, EngineDefaults::maxRetries));
 
-    // ConfirmChange<G> is the core's (from detail::confirmsOf<ChipT, Config>(), the same Config).
+    // confirmChange<G> is the core's (from detail::confirmsOf<ChipT, Config>(), the same Config).
 
     static_assert(Detail::checkConfirmConfig<Config,
                                              Reads>()
@@ -248,7 +265,7 @@ accepts<ChipT> struct Device
           });
           return ok;
       }(),
-      "a read group's ConfirmChange is over MaxRetries: its confirming re-reads are the run's "
+      "a read group's confirmChange is over maxRetries: its confirming re-reads are the run's "
       "retries, and a run out of retries rejects the reading");
 
     static constexpr std::chrono::milliseconds faultBackoff
@@ -275,7 +292,7 @@ accepts<ChipT> struct Device
       KVASIR_CONFIG_OR(Config, unidentifiedRetry, EngineDefaults::unidentifiedRetry));
 
     /// The clock this part asks for, in Hz, or 0 when it asks for none (the transport says:
-    /// I2C/Device.hpp `Config::busClock`, else `Chip::I2cMaxClock`; SPI none). On a transport
+    /// I2C/Device.hpp `Config::busClock`, else `Chip::i2cMaxClock`; SPI none). On a transport
     /// with perDeviceClock the device is run at it (capped at the bus's baudRate), and every
     /// request it submits carries the bus's timing for it; on a bus without, a clock below the
     /// bus's rate is a compile error (the driver's timing()).
@@ -295,7 +312,7 @@ accepts<ChipT> struct Device
     /// The bus runs each device at its own clock: its request has a `timing` member.
     static constexpr bool perDeviceClock = Transport::perDeviceClock;
 
-    /// The timing every request of this device carries on a PerDeviceClock bus, for its own
+    /// The timing every request of this device carries on a perDeviceClock bus, for its own
     /// clock or else the bus's rate. On any other bus the driver's timing() only checks a
     /// clock the part asks for (a part slower than the bus fails the build there).
     static constexpr auto busTiming = [] {
@@ -318,7 +335,7 @@ accepts<ChipT> struct Device
           return true;
       }(),
       "the bus behavior's CallbackSize is smaller than the engine's completion lambda "
-      "(Device::CallbackBytes): raise the I2CBehaviorQueued CallbackSize template argument");
+      "(Device::callbackBytes): raise the I2CBehaviorQueued CallbackSize template argument");
     static_assert(presenceKnobsOk<Config>,
                   "a probe interval, and a maximum it grows towards");
 

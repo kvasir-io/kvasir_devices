@@ -31,7 +31,7 @@ struct Max31820Defaults {
 };
 
 /// A Maxim MAX31820 / DS18B20 as the one part on a 1-Wire bus (Skip ROM): Convert T
-/// (0x44), ConversionTime, Read Scratchpad (0xBE) with its CRC checked, over and over.
+/// (0x44), `conversionTime`, Read Scratchpad (0xBE) with its CRC checked, over and over.
 ///
 /// Two scratchpads pass the CRC and are still not readings: all nine bytes 0 -- a bus held
 /// low after the presence pulse reads that way, and CRC-8 of zeros is zero -- and the power-on

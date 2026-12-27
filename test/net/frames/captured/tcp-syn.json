@@ -1,0 +1,26 @@
+[
+  {
+    "name": "tcp-syn-30",
+    "description": "tcp-syn, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500003c16d540004006cf3dc6336401c6336441cac81f9364278f6b00000000a002faf054d80000020405b40402080a5fbb5042000000000103030a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  },
+  {
+    "name": "tcp-syn-31",
+    "description": "tcp-syn, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208004500003cc59e400040062074c6336401c6336441cacc1f936bc547e400000000a002faf054d80000020405b40402080a6ced05a9000000000103030a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": true
+    }
+  }
+]

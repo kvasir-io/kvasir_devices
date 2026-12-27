@@ -6,11 +6,11 @@
 // a request with `Core::complete(result)` - member function bodies are a complete-class context, so a policy nested
 // in the chip's hardware half (Detail::I2CQueuedHalf) names the half's Core there.
 //
-//   static constexpr unsigned Instance;
+//   static constexpr unsigned instance;
 //   using Recovery;          LineRecovery's static API (tick, begin, checkBusStuck, deferSettle, sdaIsHigh, ...)
 //   using Request;           QueuedRequestFor<...> (Request.hpp) for the bus's features
-//   static constexpr bool Cancellable, Deadlines, PerDeviceClock;
-//   static constexpr Bus::QueueFeatures BusFeatures;   the config's queueFeatures (the shape's)
+//   static constexpr bool cancellable, deadlines, perDeviceClock;
+//   static constexpr Bus::QueueFeatures busFeatures;   the config's queueFeatures (the shape's)
 //   using Snapshot;          the block's registers at a timeout (the core's TimeoutSnapshot holds it as `hw`)
 //   static void mask(); static void unmask();      the bus interrupt line(s); the core counts the depth and calls them
 //                            for the outermost section only (Bus/MaskDepth.hpp) - so a policy never enables its
@@ -26,7 +26,7 @@
 //   static void logLastTimeout(TimeoutSnapshot<Snapshot> const&);   the one line, registers and progress
 //   static void onIsr();     the interrupt, after the core's latency stamp
 //   static std::uint32_t waitsExhausted();          the block's handshake waits that ran out (disableWaitsExhausted)
-//   static std::uint32_t clockSwitches();           its TimingCache's switches; called on a PerDeviceClock bus only
+//   static std::uint32_t clockSwitches();           its TimingCache's switches; called on a perDeviceClock bus only
 #include "../../BusTypes.hpp"
 
 #include <concepts>

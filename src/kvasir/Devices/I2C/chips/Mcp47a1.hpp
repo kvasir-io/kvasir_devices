@@ -37,8 +37,8 @@ struct Mcp47a1 {
     /// 65 positions: codes 0..64, 64 being VREF.
     static constexpr std::uint8_t taps      = 65;
     static constexpr std::uint8_t fullScale = taps - 1;
-    /// `Taps` under the name generic potentiometer views read. A read group's `Steps` is its
-    /// script, so a chip-level number of that name misleads; prefer `Taps`.
+    /// `taps` under the name generic potentiometer views read. A read group's `steps` is its
+    /// script, so a chip-level number of that name misleads; prefer `taps`.
     static constexpr std::uint8_t steps = taps;
 
     /// The code at or below a wanted output, for callers that think in volts: `Supply` is 64.

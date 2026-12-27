@@ -24,13 +24,17 @@ namespace lrtest {
 
 /// One line as the pad and the slave leave it.
 struct Line {
-    bool output{};   // the pad is an output
-    bool latch{};    // its OUT latch
-    bool held{};     // the slave pulls it low
+    bool output{};    // the pad is an output
+    bool latch{};     // its OUT latch
+    bool held{};      // the slave pulls it low
+    bool bare{};      // no pull-up on the bus: let go it reads high only through the pad's own
+    bool padPull{};   // the pad's own pull-up
 
     [[nodiscard]] bool drivenLow() const { return output && !latch; }
 
-    [[nodiscard]] bool high() const { return !drivenLow() && !held; }
+    [[nodiscard]] bool high() const {
+        return !drivenLow() && !held && (output || !bare || padPull);
+    }
 };
 
 /// What the slave does with SDA.
@@ -42,7 +46,15 @@ enum class Slave : std::uint8_t {
     dead,     // holds it whatever happens
 };
 
-enum class Kind : std::uint8_t { abort, pinsBack, makeOutput, makeInput, clear, outputHigh };
+enum class Kind : std::uint8_t {
+    abort,
+    pinsBack,
+    makeOutput,
+    makeInput,
+    makePulledInput,
+    clear,
+    outputHigh
+};
 
 struct Event {
     Kind         kind;
@@ -123,6 +135,9 @@ template<int N>
 struct MakeInput {};
 
 template<int N>
+struct MakePulledInput {};
+
+template<int N>
 struct Clear {};
 
 template<int N>
@@ -163,8 +178,9 @@ Read<N> read(Pin<N>) {
 template<int N>
 void apply(MakeOutput<N>) {
     record(Kind::makeOutput, N);
-    bool const was = reads(N);
-    line(N).output = true;
+    bool const was  = reads(N);
+    line(N).output  = true;
+    line(N).padPull = false;
     if(line(N).latch) { ++model.pushedHighs; }
     if(N == 0 && model.slave == Slave::retake && model.retakeArmed) {
         model.sda.held    = true;   // takes SDA again as soon as the master pulls it low
@@ -176,8 +192,18 @@ void apply(MakeOutput<N>) {
 template<int N>
 void apply(MakeInput<N>) {
     record(Kind::makeInput, N);
-    bool const was = reads(N);
-    line(N).output = false;
+    bool const was  = reads(N);
+    line(N).output  = false;
+    line(N).padPull = false;
+    changed(N, was);
+}
+
+template<int N>
+void apply(MakePulledInput<N>) {
+    record(Kind::makePulledInput, N);
+    bool const was  = reads(N);
+    line(N).output  = false;
+    line(N).padPull = true;
     changed(N, was);
 }
 
@@ -234,6 +260,15 @@ struct Base {
     static constexpr int         instance = 0;
     static constexpr AbortTag    softAbortRequest{};
     static constexpr PinsBackTag initStepPinConfig{};
+};
+
+/// A driver whose config has the pads' own pull-ups on.
+template<int Id>
+struct PulledBase : Base<Id> {
+    template<int N>
+    static constexpr MakePulledInput<N> makeReleased(Pin<N>) {
+        return {};
+    }
 };
 
 template<int Id, typename Cfg = Config<400'000>>
@@ -509,6 +544,29 @@ void sclHeldGetsNoForcedStop() {
     checkEq(run.needsReinit, 1, "still ends in needsReinit");
 }
 
+/// 6b. A bus with no pull-ups but the pads' own: every release keeps them, so the lines read the slave and not the
+/// missing pull-up.
+void ownPullUpsStayOnThroughout() {
+    Case const testcase{"no pull-ups but the pads' own: released lines keep them"};
+    using R = Kvasir::I2C::LineRecovery<lrtest::PulledBase<10>, FakeClock>;
+    lrtest::reset(Slave::releaseAfter, 3);
+    for(int const pin : {0, 1}) {
+        lrtest::line(pin).bare    = true;
+        lrtest::line(pin).padPull = true;   // the driver's pin set-up has it on
+    }
+    lrtest::startClock();
+    R::begin();
+    auto const run = lrtest::runToIdle<R>();
+    checkEq(lrtest::eventsOf(Kind::makeInput, 0).size(), 0U, "SDA never released without its pull");
+    checkEq(lrtest::eventsOf(Kind::makeInput, 1).size(), 0U, "SCL never released without its pull");
+    checkEq(lrtest::eventsOf(Kind::makePulledInput, 0).size(), 2U, "SDA: takeover and STOP");
+    checkEq(model.stopsSeen, 1, "the slave saw one STOP");
+    checkEq(R::clocksLeft(), 6, "SDA seen free after 3 clocks");
+    checkEq(R::forcedStops(), 0, "no forced STOP");
+    check(lrtest::reads(0) && lrtest::reads(1), "both lines high at the end");
+    checkEq(run.needsReinit, 1, "needsReinit once");
+}
+
 /// 7. Backoff between automatic recoveries of a bus nothing frees: 100 ms doubling to 2 s; back to 100 ms once SDA
 /// reads high.
 void backoffDoublesAndResets() {
@@ -557,6 +615,7 @@ int main() {
     neverReleasedGetsTheForcedStop();
     retakingSlaveGetsTheForcedStop();
     sclHeldGetsNoForcedStop();
+    ownPullUpsStayOnThroughout();
     backoffDoublesAndResets();
     return finish();
 }

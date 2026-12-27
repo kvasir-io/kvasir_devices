@@ -3,6 +3,7 @@
 #include "../Log.hpp"
 #include "Backend.hpp"
 #include "Descriptors.hpp"
+#include "Hot.hpp"
 #include "kvasir/Util/Config.hpp"
 
 #include <algorithm>
@@ -12,10 +13,12 @@
 #include <chrono>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <kvasir/Atomic/Queue.hpp>
 #include <kvasir/Util/Periodic.hpp>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -23,7 +26,7 @@
 namespace Kvasir::USB {
 
 // Standard requests addressed to one endpoint: GET_STATUS and SET/CLEAR_FEATURE(ENDPOINT_HALT).
-// Endpoint provides Address, halted, halt() and clearHalt().
+// Endpoint provides address, halted, halt() and clearHalt().
 template<typename Derived,
          typename Endpoint>
 bool handleEndpointRequest(SetupPacket const& pkt) {
@@ -89,7 +92,7 @@ bool handleSetInterface(SetupPacket const& pkt,
 }
 
 // How much one arm of an endpoint may carry: a packet, unless the backend says more
-// (Endpoint::MaxTransfer, Backend.hpp). A whole number of packets.
+// (Endpoint::maxTransfer, Backend.hpp). A whole number of packets.
 template<typename EP>
 inline constexpr std::size_t maxTransferOf
   = static_cast<std::size_t>(KVASIR_CONFIG_OR(EP, maxTransfer, maxPacketSize));
@@ -107,6 +110,11 @@ constexpr bool endsOnPacketBoundary(std::size_t size) {
 //                    be written while the current one is going out.
 //   Framed = false   a byte stream; flush() ends the host's transfer.
 //
+//   ShortMessages    framed, and every message one packet at most, read by the host with a read of one packet
+//                    each (CMSIS-DAP v2: the host reads its packet size, 64 bytes, per response): a message that
+//                    fills its packet ends the host's transfer by itself, and no zero-length packet follows it - one
+//                    would be the next read's, an empty message.
+//
 // The application fills the ring, the interrupt empties it (single producer, single consumer).
 // As many packets as the controller takes at once (EP::queueDepth) are kept armed, so where that
 // is more than one the host never has to wait for the interrupt between two packets.
@@ -119,7 +127,8 @@ template<typename Derived,
          std::size_t EndpointNumber,
          std::size_t MaxMessageSize,
          bool        Framed,
-         std::size_t RingBytes = 0>
+         std::size_t RingBytes     = 0,
+         bool        ShortMessages = false>
 struct BulkInEndpoint {
     using EP
       = EndpointOf<Derived, EndpointNumber, EndpointDirection::in, EndpointTransferType::bulk>;
@@ -133,6 +142,8 @@ struct BulkInEndpoint {
       = RingBytes != 0 ? RingBytes : (Framed ? 2 * MaxMessageSize + 1 : MaxMessageSize);
     static_assert(ringSize > MaxMessageSize || !Framed,
                   "the send ring has to hold a whole message (a ring of N holds N - 1 bytes)");
+    static_assert(!ShortMessages || (Framed && MaxMessageSize <= maxPacketSize),
+                  "short messages are framed, each one packet at most");
 
     // What one arm carries: a packet on most controllers, a run of them where the controller
     // splits a transfer into packets itself.
@@ -185,12 +196,12 @@ struct BulkInEndpoint {
     // the interrupt masked. One packet a pass, each one handed over freeing its slot for the next, until
     // the controller has no free buffer or nothing is left: a loop rather than a call per packet (the
     // static stack bound, cmake/tools/stack_bound.py, would count a recursion once per level).
-    static void armNext() {
+    [[USB_HOT]] static void armNext() {
         while(armOne_()) {}
     }
 
     // One packet, or the end of a transfer: true when one was handed over and another may follow.
-    static bool armOne_() {
+    [[USB_HOT]] static bool armOne_() {
         if(halted || restartPending || !Derived::isConfigured()) { return false; }
         // Asked of the controller, not counted: two completions can raise a single interrupt.
         auto const free = EP::freeBuffers();
@@ -215,8 +226,11 @@ struct BulkInEndpoint {
         }
         if(!handOver(stagedSize, free)) { return false; }
         if constexpr(Framed) {
-            // A full last packet leaves the message open until a zero-length packet follows.
-            if(stagedEndsMessage && !endsOnPacketBoundary(stagedSize)) { messageOpen = false; }
+            // A full last packet leaves the message open until a zero-length packet follows - unless the host
+            // reads a packet per message.
+            if(stagedEndsMessage && (ShortMessages || !endsOnPacketBoundary(stagedSize))) {
+                messageOpen = false;
+            }
         } else {
             lastPacketFull = endsOnPacketBoundary(stagedSize);
         }
@@ -246,8 +260,8 @@ struct BulkInEndpoint {
     // Hands what is in the current slot to the controller and moves on to the other slot.
     // In place where the backend can (the slot stays as it is until the transfer is over or taken
     // back, which is what tryTransferInPlace asks), copied otherwise.
-    static bool arm(std::span<std::byte const>      data,
-                    typename EP::FreeBuffers const& free) {
+    [[USB_HOT]] static bool arm(std::span<std::byte const>      data,
+                                typename EP::FreeBuffers const& free) {
         if constexpr(requires { EP::template tryTransferInPlace<true>(data, free); }) {
             return EP::template tryTransferInPlace<true>(data, free);
         } else {
@@ -285,6 +299,21 @@ struct BulkInEndpoint {
     }
 
     static void bufferDone() { armNext(); }
+
+    // What the packets still with the controller carry: the last armedBuffers() handed over, as they were armed, less
+    // what a cancel found sent of one. 0 with none armed, or with only a zero-length one.
+    static std::size_t armedBytes() {
+        std::size_t const armed = std::min<std::size_t>(EP::armedBuffers(), buffersPerEndpoint);
+        std::size_t       bytes{};
+        for(std::size_t i = 0; i != armed; ++i) {
+            std::size_t const slot
+              = (nextSlot + buffersPerEndpoint - armed + i) % buffersPerEndpoint;
+            // in size_t: two uint16_t would subtract as int
+            std::size_t const size = packetSizes[slot];
+            bytes += size - std::min<std::size_t>(packetOffsets[slot], size);
+        }
+        return bytes;
+    }
 
     // Consumer-side flush: safe against the application filling the ring.
     static void dropQueued() {
@@ -371,7 +400,7 @@ struct BulkInEndpoint {
     static std::size_t writeAvailable() { return ring.max_size() - ring.size(); }
 
     // A byte stream: takes as much as the ring has room for and returns how much that was.
-    static std::size_t write(std::span<std::byte const> data)
+    [[USB_HOT]] static std::size_t write(std::span<std::byte const> data)
         requires(!Framed)
     {
         auto const chunk = data.first(std::min(writeAvailable(), data.size()));
@@ -381,7 +410,7 @@ struct BulkInEndpoint {
     }
 
     // Ends the host's current transfer once everything written so far has gone out.
-    static void flush()
+    [[USB_HOT]] static void flush()
         requires(!Framed)
     {
         Derived::withIsrMasked([] {
@@ -439,16 +468,16 @@ struct BulkOutEndpoint {
 
     // Where the controller gathers the packets of a transfer by itself (Backend.hpp,
     // armReceiveInto) it gets a whole transfer's room at a time: one interrupt and one copy into
-    // the queue for up to MaxReceive bytes, instead of one of each per packet.
+    // the queue for up to maxReceive bytes, instead of one of each per packet.
     //
     // Such a transfer only completes with a short packet or when it is full, so a host that
     // writes exactly one full packet (cdc_acm does, without a zero-length one) would wait for its
     // echo forever, and what was acknowledged into a half-filled transfer would be lost to a halt
     // clear (found by the host tests, before any hardware). Hence:
     //   - the reading side takes a transfer back that holds bytes and has not grown for
-    //     StalledAfter, with what it holds (service());
+    //     stalledAfter, with what it holds (service());
     //   - after that the endpoint arms packet by packet, where nothing can wait, until
-    //     FullPacketsForTransfers full packets in a row say a stream is coming again;
+    //     fullPacketsForTransfers full packets in a row say a stream is coming again;
     //   - a halt clear takes what the transfer holds into the queue before it cancels.
     static constexpr bool receivesInPlace
       = !EP::asyncCancel && requires(std::span<std::byte> dest) {
@@ -484,21 +513,50 @@ struct BulkOutEndpoint {
     static inline std::atomic<std::size_t> armedSize{};
     static inline std::uint8_t packetArmsLeft{};   // full packets to see before transfers again
     // The reading side's alone: what the armed transfer held when it last looked, and when that
-    // changed (as the end of the wait for it to stall, StalledAfter from then). A new transfer that
+    // changed (as the end of the wait for it to stall, stalledAfter from then). A new transfer that
     // happens to hold as much is taken back early - harmless, the bytes are only handed up sooner.
     static inline std::size_t             seenSoFar{};
     static inline Kvasir::Deadline<Clock> stalledAt{};
 
     static inline QueueType         queue{};
     static inline std::atomic<bool> paused{false};
-    static inline std::atomic<bool> flushPending{false};
-    static inline bool              halted{false};
-    static inline bool              restartPending{false};
+    // A stop drops what the queue holds by then, and only that: the bytes the interrupt has pushed, ever, are counted
+    // on its side, the ones the reading side took out on that side, and a stop asks the reading side to drop up to
+    // the push count it saw (flushTo). Bytes the host sends after the stop are the next session's and stay - the
+    // endpoint is armed again as soon as the cancel is over, not once the reading side has dropped the old bytes
+    // (an endpoint armed only then met the host's retries of its first packet: an RP2350's controller answered that
+    // packet with ACK and a DATA_SEQ_ERROR and dropped it, while the same arm before the host's first try took it).
+    static inline std::atomic<bool>          flushPending{false};
+    static inline std::atomic<std::uint32_t> flushTo{};
+    static inline std::atomic<std::uint32_t> pushedTotal{};
+    static inline std::uint32_t              poppedTotal{};
+    static inline bool                       halted{false};
+    static inline bool                       restartPending{false};
+    // A transfer taken back by dropReceived() that had completed meanwhile: its bytes, pushed by bufferDone(), are
+    // the session before's.
+    static inline bool dropCompletion{false};
 
     static bool hasRoom() { return queue.max_size() - queue.size() >= maxPacketSize; }
 
-    static void arm() {
-        if(!flushPending && hasRoom()) {
+    // The interrupt's side: into the queue, counted.
+    [[USB_HOT]] static void push(std::span<std::byte const> bytes) {
+        queue.push(bytes);
+        pushedTotal.store(pushedTotal.load(std::memory_order_relaxed)
+                            + static_cast<std::uint32_t>(bytes.size()),
+                          std::memory_order_relaxed);
+    }
+
+    // Interrupt masked, or in the interrupt: what is queued now goes at the reading side's next look.
+    static void requestFlush() {
+        flushTo.store(pushedTotal.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        flushPending.store(true, std::memory_order_release);
+    }
+
+    // The reading side's: what it took out of the queue.
+    static void popped(std::size_t count) { poppedTotal += static_cast<std::uint32_t>(count); }
+
+    [[USB_HOT]] static void arm() {
+        if(hasRoom()) {
             paused = false;
             if constexpr(receivesInPlace) {
                 // As much as the queue can take afterwards, in whole packets.
@@ -521,14 +579,19 @@ struct BulkOutEndpoint {
         if constexpr(receivesInPlace) {
             if(armedSize == 0) { return; }
             auto const held = EP::takeBackReceive();
-            // Completed meanwhile: that is bufferDone()'s to take, with its completion.
-            if(!held) { return; }
+            // Completed meanwhile: that is bufferDone()'s to take, with its completion - and to drop, where the bytes
+            // go: its push would come after the stop's flush count (requestFlush) and survive it. A SAM interrupt
+            // handles EP0's SETUP (a SET_INTERFACE) before the endpoint's completion of the same entry.
+            if(!held) {
+                if(!keep) { dropCompletion = true; }
+                return;
+            }
             armedSize = 0;
             if(keep) {
                 // It fits: arm() sized the transfer by the queue's room, and the reading side only
                 // makes more.
                 assert(*held <= queue.max_size() - queue.size());
-                queue.push(std::span{staging}.first(*held));
+                push(std::span{staging}.first(*held));
             }
         }
     }
@@ -536,7 +599,8 @@ struct BulkOutEndpoint {
     static void abortTransfers(bool keepQueued) {
         restartPending = true;
         paused         = false;
-        if(!keepQueued) { flushPending = true; }
+        dropCompletion = false;
+        if(!keepQueued) { requestFlush(); }
         takeBack(keepQueued);
         static_cast<void>(EP::cancel());
         if constexpr(!EP::asyncCancel) { finishCancel(); }
@@ -554,10 +618,38 @@ struct BulkOutEndpoint {
         halted         = false;
         paused         = false;
         restartPending = false;
-        flushPending   = true;
+        dropCompletion = false;
+        requestFlush();
         takeBack(false);
         static_cast<void>(EP::cancel());
         EP::reset();
+        // whether the reset left a completion to come or not: nothing it would add is kept
+        if constexpr(receivesInPlace) {
+            armedSize      = 0;
+            dropCompletion = false;
+        }
+    }
+
+    // A new session of the application's own protocol, after the host restarted the interface itself (its
+    // SET_INTERFACE: both sides' toggles at DATA0): what came before is dropped, and nothing else changes - the
+    // packet armed stays armed, the toggle stays the host's. The host may write the moment the session's request is
+    // acknowledged: a cancel here, armed again only when the controller let go, met that write - on an RP2350 the
+    // session's first packets were ACKed and dropped (DATA_SEQ_ERROR), every one of them when the arm came late
+    // (seen 199 of 200 with it held back 2 ms) - and a toggle reset here, of the device's side alone, lost the first
+    // packet behind one the host had sent before the request. Interrupt masked, or in the interrupt.
+    static void dropReceived() {
+        requestFlush();
+        if constexpr(receivesInPlace) {
+            // a transfer that gathers packets in place holds the session before's bytes until it completes
+            if(armedSize != 0 && !restartPending) {
+                if(EP::takeBackReceive()) {
+                    armedSize = 0;
+                    if(!halted) { arm(); }
+                } else {
+                    dropCompletion = true;
+                }
+            }
+        }
     }
 
     // The controller has let go; only now is the data toggle the endpoint's to set.
@@ -589,13 +681,13 @@ struct BulkOutEndpoint {
         abortTransfers(true);
     }
 
-    static void bufferDone() {
+    [[USB_HOT]] static void bufferDone() {
         if constexpr(receivesInPlace) {
             // A completion of a transfer that was taken back meanwhile has nothing to add.
             if(armedSize != 0) {
                 armedSize             = 0;
                 std::size_t const len = std::min<std::size_t>(EP::received(), staging.size());
-                queue.push(std::span{staging}.first(len));
+                if(!std::exchange(dropCompletion, false)) { push(std::span{staging}.first(len)); }
                 if(packetArmsLeft != 0 && len == maxPacketSize) { --packetArmsLeft; }
             }
             // A transfer that completed just as the halt came: the halt clear arms again.
@@ -603,7 +695,7 @@ struct BulkOutEndpoint {
         } else {
             std::array<std::byte, maxPacketSize> tempBuffer{};
             std::size_t const                    len = EP::readCurrentBuffer(tempBuffer);
-            queue.push(std::span{tempBuffer.data(), len});
+            push(std::span{tempBuffer.data(), len});
         }
         arm();
     }
@@ -636,11 +728,15 @@ struct BulkOutEndpoint {
 
     // The reading side, before every access: performs a requested flush, and arms a paused
     // endpoint again once there is room.
-    static void service() {
-        if(flushPending.load()) {
-            std::byte discard{};
-            while(queue.popInto(discard)) {}
-            flushPending = false;
+    [[USB_HOT]] static void service() {
+        // A stop between the exchange and the drop asks again, with a later count: the loop drops up to that too.
+        while(flushPending.exchange(false, std::memory_order_acquire)) {
+            std::uint32_t const to = flushTo.load(std::memory_order_relaxed);
+            std::byte           discard{};
+            // in modular arithmetic: the counts wrap together
+            while(static_cast<std::int32_t>(to - poppedTotal) > 0 && queue.popInto(discard)) {
+                ++poppedTotal;
+            }
         }
         takeBackStalled();
         if(!paused.load()) { return; }
@@ -661,7 +757,10 @@ struct RecvQueue {
     bool popInto(std::byte& out) {
         Out::service();
         bool const got = Out::queue.popInto(out);
-        if(got) { Out::service(); }
+        if(got) {
+            Out::popped(1);
+            Out::service();
+        }
         return got;
     }
 
@@ -669,7 +768,10 @@ struct RecvQueue {
     bool popInto(Range& range) {
         Out::service();
         bool const got = Out::queue.popInto(range);
-        if(got) { Out::service(); }
+        if(got) {
+            Out::popped(std::ranges::size(range));
+            Out::service();
+        }
         return got;
     }
 
@@ -694,6 +796,8 @@ struct RecvQueue {
 //     static constexpr std::size_t recvBufferSize(std::size_t interfaceNumber);
 //     static constexpr std::size_t sendRingSize(std::size_t interfaceNumber);   // framed: the ring,
 //         // by default room for two messages; at least one message + 1
+//     static constexpr bool shortMessages(std::size_t interfaceNumber);   // framed: BulkInEndpoint's
+//         // ShortMessages, false where missing
 template<typename Clock,
          typename Config,
          typename Derived,
@@ -734,7 +838,20 @@ private:
         }
     }();
 
-    using In  = BulkInEndpoint<Derived, EndpointNumber, sendBufferSize, Framed, sendRingSize>;
+    static constexpr bool shortMessages = [] {
+        if constexpr(requires { Config::shortMessages(InterfaceNumber); }) {
+            return static_cast<bool>(Config::shortMessages(InterfaceNumber));
+        } else {
+            return false;
+        }
+    }();
+
+    using In  = BulkInEndpoint<Derived,
+                               EndpointNumber,
+                               sendBufferSize,
+                               Framed,
+                               sendRingSize,
+                               shortMessages>;
     using Out = BulkOutEndpoint<Clock,
                                 Derived,
                                 EndpointNumber,
@@ -791,10 +908,25 @@ private:
     }
 
 public:
+    /// The RAM the function's endpoints take: the send ring and the IN packets' staging, the receive queue and, where
+    /// the controller gathers OUT transfers itself, their staging. What a firmware holds its budget against.
+    static constexpr std::size_t ramBytes
+      = sizeof(In::ring) + sizeof(In::packets)
+      + (Bidirectional ? sizeof(typename Out::QueueType) + sizeof(Out::staging) : 0);
+
     // SET_INTERFACE on the owning interface: the same as a reconfiguration.
     static void restart() {
         In::stop();
         if constexpr(Bidirectional) { Out::stop(); }
+    }
+
+    // A session of the application's own protocol begins, the interface restarted by the host just before: IN as a
+    // restart (its packets taken back, its ring dropped, DATA0 - the host reads nothing between its SET_INTERFACE and
+    // the request, so its IN toggle is at DATA0 too), OUT only its received bytes dropped (BulkOutEndpoint::
+    // dropReceived: armed packet and toggle kept).
+    static void newSession() {
+        In::stop();
+        if constexpr(Bidirectional) { Out::dropReceived(); }
     }
 
     // ---- what the application calls ----------------------------------------------------------
@@ -835,6 +967,8 @@ public:
         bool          armed;         // a packet is with the controller
         bool          restarting;    // waiting for an abort to finish
         bool          halted;
+        // in the packets with the controller: 0 with only a zero-length one
+        std::uint32_t armedBytes;
     };
 
     static SendDiagnostics sendDiagnostics() {
@@ -842,7 +976,8 @@ public:
                                .heldBytes   = static_cast<std::uint16_t>(In::stagedSize),
                                .armed       = In::EP::armedBuffers() != 0,
                                .restarting  = In::restartPending,
-                               .halted      = In::halted};
+                               .halted      = In::halted,
+                               .armedBytes  = static_cast<std::uint32_t>(In::armedBytes())};
     }
 
     /// Zero what came in and has been read: the receive queue's free slots, the staging a controller that gathers a

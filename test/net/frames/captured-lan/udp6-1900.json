@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp6-1900-45",
+    "description": "udp6-1900, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "33330000000c02000000100786dd60000000007f11fe20010db80000fd00000000fffe001007ff05000000000000000000000000000cc9d6076c007fac154d2d534541524348202a20485454502f312e310d0a486f73743a205b666630353a3a635d3a313930300d0a4d616e3a2022737364703a646973636f766572220d0a4d583a2031300d0a53543a2075726e3a736368656d61732d75706e702d6f72673a6465766963653a61766d6e657875733a310d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp6-1900-46",
+    "description": "udp6-1900, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "33330000000c02000000100786dd60000000007f11fefe80000000000000000000fffe001007ff02000000000000000000000000000cc9a9076c007fd8814d2d534541524348202a20485454502f312e310d0a486f73743a205b666630323a3a635d3a313930300d0a4d616e3a2022737364703a646973636f766572220d0a4d583a2031300d0a53543a2075726e3a736368656d61732d75706e702d6f72673a6465766963653a61766d6e657875733a310d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp6-1900-47",
+    "description": "udp6-1900, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "33330000000c02000000100786dd60000000007f11fe20010db800000001000000fffe001007ff0e000000000000000000000000000cd0fd076c007fa1b54d2d534541524348202a20485454502f312e310d0a486f73743a205b666630653a3a635d3a313930300d0a4d616e3a2022737364703a646973636f766572220d0a4d583a2031300d0a53543a2075726e3a736368656d61732d75706e702d6f72673a6465766963653a61766d6e657875733a310d0a0d0a",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

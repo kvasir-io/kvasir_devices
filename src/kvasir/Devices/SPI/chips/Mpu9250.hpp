@@ -78,7 +78,11 @@ namespace Kvasir { namespace SPI { namespace Chips {
         }
 
         struct Motion {
-            static constexpr auto       period = std::chrono::milliseconds{20};
+            static constexpr auto period = std::chrono::milliseconds{20};
+            /// It converts by itself at 100 Hz: this long without a frame is a part that is gone or stuck, and it
+            /// is brought up again. SPI has no acknowledge to say so: an open data line reads as ones, which
+            /// decode() rejects every time.
+            static constexpr auto       staleAfter = std::chrono::seconds{5};
             static constexpr std::array steps{Engine::Step::read({.reg = 0x3B, .count = 14})};
 
             struct Sample {

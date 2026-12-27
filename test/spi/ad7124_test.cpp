@@ -54,14 +54,23 @@ struct Part {
 
     /// From the data sheet, not the driver: one settling period zero-scale, four full-scale (:2756);
     /// tSETTLE = (4 x 32 x FS + dead time) / fCLK sinc4 (:2850), 3 x 32 sinc3 (:3026), dead time 61/95
-    /// (:2882), fCLK by power mode (:2842), at the clock's slowest (-5 %, :2571).
+    /// (:2882), fCLK by power mode (:2842), at the clock's slowest (-5 %, :2571). The post filter at 16.67
+    /// SPS settles in 61.831/62.331/62.995 ms (Table 62) and takes longer than the data sheet's four periods
+    /// full-scale: measured on an AD7124-4 (ID 0x06) 389 ms in mid and 417 ms in low power.
     static std::chrono::microseconds calibrationTime(std::uint32_t adcControl,
                                                      std::uint32_t filter0) {
-        auto const          mode    = (adcControl >> 2U) & 0xFU;
-        auto const          power   = (adcControl >> 6U) & 0x3U;
-        std::uint64_t const fs      = filter0 & 0x7FFU;
-        auto const          type    = (filter0 >> 21U) & 0x7U;
-        std::uint64_t const fclk    = power == 2 ? 614'400U : power == 1 ? 153'600U : 76'800U;
+        auto const          mode  = (adcControl >> 2U) & 0xFU;
+        auto const          power = (adcControl >> 6U) & 0x3U;
+        std::uint64_t const fs    = filter0 & 0x7FFU;
+        auto const          type  = (filter0 >> 21U) & 0x7U;
+        std::uint64_t const fclk  = power == 2 ? 614'400U : power == 1 ? 153'600U : 76'800U;
+        if(type == 7) {
+            auto const nominal = mode == 6 ? (power == 0 ? 417'000 : 389'000)
+                                           : (power == 2   ? 61'831
+                                              : power == 1 ? 62'331
+                                                           : 62'995);
+            return std::chrono::microseconds{nominal * 20 / 19};
+        }
         std::uint64_t const dead    = fs == 1 ? 61U : 95U;
         std::uint64_t const sinc    = type == 2 ? 3U : 4U;
         std::uint64_t const periods = mode == 6 ? 4U : 1U;
@@ -225,6 +234,23 @@ void bringUp() {
     check(mode3, "mode 3, at most 5 MHz");
 }
 
+struct PostFilterCells : TwoCells {
+    static constexpr A::Ad7124Filter     filter       = A::Ad7124Filter::postFilter;
+    static constexpr A::Ad7124PostFilter postFilter   = A::Ad7124PostFilter::sps16p67;
+    static constexpr std::uint16_t       filterSelect = 1;
+};
+
+/// The scale's filter: its full-scale calibration outlasts four settling periods.
+void postFilterBringUp() {
+    testCase("AD7124: the post filter's full-scale calibration is waited out");
+    fresh();
+    A::Ad7124<Bus, FakeClock, Spi::Cs, PostFilterCells> adc{};
+    Spi::BusScope<Bus> const                            adcScope{};
+    check(runUntil(adc, [&] { return adc.answering(); }, 5s), "comes up");
+    check(part.ignoredWrites.empty(), "nothing ignored: every write came after its calibration");
+    checkEq(adc.bringUps(), 1U, "at the first bring-up");
+}
+
 void conversions() {
     testCase("AD7124: the sequence's conversions, by channel index, codes signed");
     fresh();
@@ -322,6 +348,7 @@ void noPart() {
 
 int main() {
     bringUp();
+    postFilterBringUp();
     conversions();
     resetItself();
     errorFlag();

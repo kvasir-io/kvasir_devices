@@ -144,7 +144,7 @@ struct Tmp1075 {
         }
     };
 
-    /// TLOW then THIGH: set<Limits>(Tmp1075<>::Low, Units::centiDegC(7500)).
+    /// TLOW then THIGH: set<Limits>(Tmp1075<>::low, Units::centiDegC(7500)).
     struct Limits : Engine::Groups::LimitsReadBack<Timing> {
         using Value                        = CentiDegC;
         static constexpr std::size_t items = 2;

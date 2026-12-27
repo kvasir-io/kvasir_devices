@@ -1,0 +1,35 @@
+[
+  {
+    "name": "lan-udp6-mdns-53",
+    "description": "udp6-mdns, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "3333000000fb02000000100786dd60000000002d11fffe80000000000000000000fffe001007ff0200000000000000000000000000fb14e914e9002ddb80d01d010000010000000000000d3230332d302d3131332d323235056c6f63616c00001c0001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp6-mdns-54",
+    "description": "udp6-mdns, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "3333000000fb02000000100786dd6000000000f311fffe80000000000000000000fffe001007ff0200000000000000000000000000fb14e914e900f3acdb0000858000000004000000040d3230332d302d3131332d32323505667269747a03626f780000010001000000780004cb0071e1c00c001c000100000078001020010db80000fd00000000fffe001007c00c001c0001000000780010fe80000000000000000000fffe001007c00c001c000100000078001020010db800000001000000fffe001007c00c00010001000000780004cb0071e1c00c001c000100000078001020010db80000fd00000000fffe001007c00c001c0001000000780010fe80000000000000000000fffe001007c00c001c000100000078001020010db800000001000000fffe001007",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lan-udp6-mdns-55",
+    "description": "udp6-mdns, as dissected by tshark",
+    "origin": "lan.pcap, an ordinary LAN, broadcast and multicast only; re-addressed to 203.0.113.0/24 and 2001:db8::/32, locally administered MACs",
+    "frame": "3333000000fb02000000100786dd60000000003b11fffe80000000000000000000fffe001007ff0200000000000000000000000000fb14e914e9003bbfef3a08010000010000000000001b5368656c6c7950537472697047342d303230303030303031303130056c6f63616c0000ff0001",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

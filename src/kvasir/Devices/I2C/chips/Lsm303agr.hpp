@@ -5,6 +5,7 @@
 #include "../Address.hpp"
 #include "../Quantities.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -134,6 +135,12 @@ struct Lsm303agrAccel {
 
     struct Motion {
         static constexpr auto period = std::chrono::milliseconds{50};
+        /// It converts by itself: this long without a new frame -- ten at least, whatever the rate -- is a
+        /// part that lost its mode, and it is started again. After a dip of its supply it is in power-down
+        /// (CTRL_REG1_A 07h, ODR 0, LSM303AGR.md:1657).
+        static constexpr std::chrono::milliseconds staleAfter
+          = std::max<std::chrono::milliseconds>(std::chrono::seconds{5},
+                                                10 * Lsm303agrDetail::odrPeriod(Odr));
         /// So the frames that said nothing new are counted (unchanged<Motion>()).
         static constexpr bool timestamped = true;
 
@@ -253,6 +260,10 @@ struct Lsm303agrMag {
 
     struct Field {
         static constexpr auto period = std::chrono::milliseconds{50};
+        /// It converts by itself, at 10 Hz or faster: this long without a new frame is a part that lost its
+        /// mode, and it is started again. After a dip of its supply it is idle (CFG_REG_A_M 03h,
+        /// LSM303AGR.md:1715).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// STATUS_REG_M, then the six output bytes. Addressed at 0x67 without the MSB: the
         /// datasheet's I2C section gives every register the MSB as the increment bit, but ST's
         /// own lsm303agr_reg.c and Linux (st_magn, multi_read_bit false for this part) both

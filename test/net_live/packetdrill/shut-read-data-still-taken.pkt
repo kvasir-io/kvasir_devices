@@ -1,0 +1,38 @@
+// After shutdown(SHUT_RD) the connection is still in ESTABLISHED, and RFC 9293 section 3.10.7.4 (seventh step,
+// ESTABLISHED: "transfer the segment text to user RECEIVE buffers ... send an acknowledgment") holds: data that
+// arrives is acknowledged - here after the stack's delayed-ACK time, 40 ms (tcpDelayedAck; section 3.8.6.3 allows up
+// to 0.5 s) - and kept for reading. shutdown(SHUT_WR) later is the CLOSE of the sending half: the FIN after the
+// data, and a write after it fails (section 3.10.2, SEND in FIN-WAIT-1/2: "error: connection closing"; EPIPE).
+// close() then adds nothing on the wire, and the peer's FIN in FIN-WAIT-2 is acknowledged.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop,nop,wscale 3>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 3000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 shutdown(4, SHUT_RD) = 0
+   +0 read(4, ..., 300) = 0
+
+// Data after SHUT_RD: acknowledged, readable.
+   +0 < . 1:601(600) ack 1 win 3000
+ +.04 > . 1:1(0) ack 601
+   +0 read(4, ..., 600) = 600
+
+// Sending still works.
+ +.02 write(4, ..., 900) = 900
+   +0 > P. 1:901(900) ack 601
+ +.02 < . 601:601(0) ack 901 win 3000
+
+// The sending half closed: FIN, its acknowledgement, a refused write.
+ +.02 shutdown(4, SHUT_WR) = 0
+   +0 > F. 901:901(0) ack 601
+ +.02 < . 601:601(0) ack 902 win 3000
+   +0 write(4, ..., 100) = -1 EPIPE (Broken pipe)
+
+ +.02 close(4) = 0
+ +.02 < F. 601:601(0) ack 902 win 3000
+   +0 > . 902:902(0) ack 602

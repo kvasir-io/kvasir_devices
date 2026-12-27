@@ -1,0 +1,44 @@
+// shutdown(SHUT_RDWR) with 7200 octets still to send: the FIN does not overtake them. RFC 9293 section 3.10.4
+// (CLOSE in ESTABLISHED): "Queue this until all preceding SENDs have been segmentized, then form a FIN segment and
+// send it". The data leaves as congestion control allows: an initial window of four segments
+// (tcpInitialCwndSegments; RFC 6928 allows up to min(10 * SMSS, max(2 * SMSS, 14600)), where RFC 5681 section 3.1
+// alone says three for an SMSS of 1200: docs/Net/Conformance.md), then one more per acknowledged segment in slow
+// start (RFC 5681 section 3.1). The FIN leaves right behind the last data segment. A FIN that is not acknowledged is
+// sent again after the retransmission timeout (RFC 9293 section 3.8.1; the round trip and tcpRtoMin, 200 ms,
+// where RFC 6298 section 2.4 says SHOULD 1 s at least: docs/Net/Conformance.md, MUST-18). In FIN-WAIT-2 the peer's FIN is
+// acknowledged.
+
+    0 socket(..., SOCK_STREAM, IPPROTO_TCP) = 3
+   +0 bind(3, ..., ...) = 0
+   +0 listen(3, 1) = 0
+
+   +0 < S 0:0(0) win 24000 <mss 1200,sackOK,nop,nop,nop,wscale 3>
+   +0 > S. 0:0(0) ack 1 <...>
+ +.02 < . 1:1(0) ack 1 win 3000
+   +0 accept(3, ..., ...) = 4
+
+ +.02 write(4, ..., 7200) = 7200
+   +0 > P. 1:1201(1200) ack 1
+   +0 > P. 1201:2401(1200) ack 1
+   +0 > P. 2401:3601(1200) ack 1
+   +0 > P. 3601:4801(1200) ack 1
+
+// Reading and writing are over for the application at once; the FIN waits for the queue.
+ +.02 shutdown(4, SHUT_RDWR) = 0
+   +0 read(4, ..., 300) = 0
+   +0 write(4, ..., 300) = -1 EPIPE (Broken pipe)
+ +.02 close(4) = 0
+
+// Four acknowledged: eight may be in flight, the two left go, and the FIN behind them.
+   +0 < . 1:1(0) ack 4801 win 3000
+   +0 > P. 4801:6001(1200) ack 1
+   +0 > P. 6001:7201(1200) ack 1
+   +0 > F. 7201:7201(0) ack 1
+
+// The data acknowledged, the FIN not: it is sent again.
+ +.02 < . 1:1(0) ack 7201 win 3000
++.15~+1.2 > F. 7201:7201(0) ack 1
+ +.02 < . 1:1(0) ack 7202 win 3000
+
+ +.02 < F. 1:1(0) ack 7202 win 3000
+   +0 > . 7202:7202(0) ack 2

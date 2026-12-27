@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-udp-dns-51",
+    "description": "udp-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000008004500005047820000401135197f0000017f000001e55a0035003cfe4f9f2901200001000000000001076578616d706c6503636f6d000001000100002904d000000000000c000a00086d6e56c87c1e351b",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-udp-dns-52",
+    "description": "udp-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000008004500005067120000401115897f0000017f000001a9110035003cfe4f9f2901200001000000000001076578616d706c6503636f6d000001000100002904d000000000000c000a00086d6e56c87c1e351b",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-udp-dns-53",
+    "description": "udp-dns, as dissected by tshark (L4 checksum offloaded by the capture host, so it does not verify)",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "000000000000000000000000080045000050962b00004011e66f7f0000017f000001df730035003cfe4f9f2901200001000000000001076578616d706c6503636f6d000001000100002904d000000000000c000a00086d6e56c87c1e351b",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

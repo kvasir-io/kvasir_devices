@@ -1,0 +1,97 @@
+"""Mutants the mutation runner's own self-test has to notice (tools/net_mutate.py --self-test): a command that fails
+on the code as it is must judge none of its mutants, a command that hangs or allocates without end is ended with all
+that it started, and a mutant whose text went into other code is told (--moved). Nothing of the stack is built for
+them; the target is only there because every mutant names one - a small test, so that a run of these costs a few
+seconds each."""
+
+_COMMAND = ['python3', '-B', '{repo}/tools/net_mutate.py', '--self-test']
+
+
+def _mutant(name, old, new):
+    return {'name': name, 'file': 'tools/net_mutate.py', 'old': old, 'new': new, 'target': 'test_rate_limit',
+            'command': _COMMAND}
+
+
+MUTANTS = [
+    # the runner as it was: any failure KILLED, also one the command has without the fault
+    _mutant('a command that fails on the code as it is still judges its mutants',
+            "    if unjudged is not None:\n        return 'NOT JUDGED', unjudged",
+            "    if False:\n        return 'NOT JUDGED', unjudged"),
+    _mutant('the baseline runs again before every mutant',
+            '    if key not in baselines:',
+            '    if True:'),
+    _mutant('one baseline for a command, whatever target it goes with',
+            "    key = (mutant['target'], tuple(command_of(mutant, build, repo)))",
+            '    key = tuple(command_of(mutant, build, repo))'),
+    _mutant('a target that does not build on the code as it is: its mutants are not compiled, not unjudged',
+            "    if trouble is not None:\n        return f'unmutated, {mutant[\"target\"]} does not build: {trouble}'",
+            "    if False:\n        return f'unmutated, {mutant[\"target\"]} does not build: {trouble}'"),
+    _mutant('a mutant not judged counts as killed',
+            "    return 0 if counts['KILLED'] == total else 1",
+            "    return 0 if counts['KILLED'] + counts['NOT JUDGED'] == total else 1"),
+    # the runner as it was: a slow machine and a hang read the same
+    _mutant('a run cut off counts as killed, however long the command takes',
+            "if ran.ended == 'time' and patience < HANGS * usual.seconds:",
+            'if False:'),
+    _mutant('a run cut off never counts as killed',
+            "if ran.ended == 'time' and patience < HANGS * usual.seconds:",
+            "if ran.ended == 'time':"),
+    _mutant('a run over the memory limit counts as killed, however much the command holds',
+            "if ran.ended == 'memory' and memory < ROOM * usual.peak:",
+            'if False:'),
+    _mutant('a run over the memory limit never counts as killed',
+            "if ran.ended == 'memory' and memory < ROOM * usual.peak:",
+            "if ran.ended == 'memory':"),
+    _mutant('a run that somebody else ended counts as killed',
+            "if ran.ended == 'outside':",
+            'if False:'),
+    _mutant('a SIGKILL from outside reads as a failure of the test',
+            'elif process.returncode == -signal.SIGKILL:',
+            'elif False:'),
+    _mutant('what is only reserved counts as held',
+            '.split()[1])',
+            '.split()[0])'),
+    _mutant('what the command started does not count',
+            'peak = max(peak, resident(family(process.pid)))',
+            'peak = max(peak, resident([process.pid]))'),
+    _mutant('what the command started runs on when the command is ended',
+            '            for each in family(process.pid):\n                with contextlib',
+            '            for each in [process.pid]:\n                with contextlib'),
+    _mutant('the whole output is kept',
+            'kept[:] = (kept + chunk)[-TAIL:]',
+            'kept += chunk'),
+    _mutant('a run timed out counts as killed in the exit status',
+            "    return 0 if counts['KILLED'] == total else 1",
+            "    return 0 if counts['KILLED'] + counts['TIMEOUT'] == total else 1"),
+    _mutant('a run out of memory counts as killed in the exit status',
+            "    return 0 if counts['KILLED'] == total else 1",
+            "    return 0 if counts['KILLED'] + counts['MEMORY'] == total else 1"),
+    # --moved
+    _mutant('a mutant that went into another function is not told',
+            'if place != now and place in places.names:',
+            'if False:'),
+    _mutant('a renamed function counts as another one',
+            'if place != now and place in places.names:',
+            'if place != now:'),
+    _mutant('a mutant of another text than before is compared all the same',
+            " or was['old'] != mutant['old']:",
+            ':'),
+    _mutant('a call over several lines counts as a function',
+            "[\\w:<>,&*\\[\\] ]*[\\w>&*\\]] +[&*]*(\\w+)\\((?!.*;$)')",
+            "[\\w:<>,&*\\[\\] ]*?(\\w+)\\((?!.*;$)')"),
+    _mutant('a table has no place',
+            'for opens in (_FUNCTION, _TYPE, _TABLE))',
+            'for opens in (_FUNCTION, _TYPE))'),
+    _mutant('a function goes on behind its closing brace',
+            "if line.lstrip(' ').startswith('}') or opened and",
+            'if opened and'),
+    _mutant('a function of one line goes on behind it',
+            " or opened and '{' in line and line.count('{') == line.count('}'):",
+            ':'),
+    _mutant('what moved leaves the exit status at 0',
+            'return 1 if elsewhere or compared == 0 else 0',
+            'return 1 if compared == 0 else 0'),
+    _mutant('a state without the mutants reads as nothing moved',
+            'return 1 if elsewhere or compared == 0 else 0',
+            'return 1 if elsewhere else 0'),
+]

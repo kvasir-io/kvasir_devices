@@ -1,0 +1,24 @@
+[
+  {
+    "name": "igmp-11",
+    "description": "igmp, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e000016020000000002080046c00028000040000102d9c4c6336401e0000016940400002200dcd90000000104000000efff0d25",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "igmp-12",
+    "description": "igmp, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "01005e000016020000000002080046c00028000040000102d9c4c6336401e0000016940400002200ddd90000000103000000efff0d25",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

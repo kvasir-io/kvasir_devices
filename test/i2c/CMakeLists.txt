@@ -9,6 +9,7 @@
 foreach(
     test
     engine_test
+    stale_test
     bus_test
     power_rail_test
     bridge_test
@@ -63,6 +64,18 @@ kvasir_devices_compile_fail(
     FEATURE_FAIL
     CASES
     "ENABLED|leaves the engine's switchable feature out")
+
+# A read group's staleAfter that is no limit (stale_fail.cpp).
+kvasir_devices_compile_fail(
+    i2c_stale_fail
+    SOURCE
+    stale_fail.cpp
+    DEFINE_PREFIX
+    STALE_FAIL
+    CASES
+    "NUMBER|no matching function for call to .*asDuration"
+    "ON_DEMAND|staleAfter is how long it may bring no new sample"
+    "SHORT|staleAfter is how long it may bring no new sample")
 
 # A queued bus's accessor of an optional part that is off (queue_core_test.cpp, its lean bus): no such member.
 kvasir_devices_compile_fail(

@@ -87,7 +87,7 @@ namespace Kvasir { namespace I2C {
                                                 defaultTiming>;
 
         /// What a request carries for a device clocked at most at `hz` (kvasir_devices' Device fills it in from
-        /// Config::busClock / Chip::I2cMaxClock): the timing for min(hz, baudRate). On a bus without perDeviceClock a
+        /// Config::busClock / Chip::i2cMaxClock): the timing for min(hz, baudRate). On a bus without perDeviceClock a
         /// device slower than the bus is a compile error, and the answer is nothing.
         static consteval auto timing(std::uint32_t hz) {
             if constexpr(perDeviceClock) {

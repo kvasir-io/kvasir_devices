@@ -115,7 +115,7 @@ struct EngineState {
     /// the last (faultBackoff, doubling up to faultBackoffLongest), saturating.
     [[no_unique_address]] IfFeature<Port::features.faultBackoff, std::uint8_t, 24> faultStreak_{};
     bool unidentifiedLogged_{false};
-    bool oracleFailed_{false};   ///< this bring-up: an Identity register did not match
+    bool oracleFailed_{false};   ///< this bring-up: an `identity` register did not match
 
     std::uint8_t group_{};
     std::uint8_t step_{};
@@ -237,7 +237,7 @@ struct ReadSlotBase {
     [[no_unique_address]] StatCount<F.stats> samples{};
     [[no_unique_address]] StatCount<F.stats> rejected{};
 
-    /// The period the group runs at, from period<G>(ms); the description's Period until the
+    /// The period the group runs at, from period<G>(ms); the description's `period` until the
     /// application sets one (periodSet). 0 parks the group until request<G>() asks.
     [[no_unique_address]] IfFeature<F.runtimePeriod, Millis32, 10> period{};
 
@@ -271,7 +271,7 @@ struct WriteSlotBase {
 
     /// Every item's dirty bit, set from any context.
     std::atomic<std::uint32_t> dirty{0};
-    /// The application has set this group's value, so `Initial` is no longer what the group
+    /// The application has set this group's value, so `initial` is no longer what the group
     /// holds -- even if nothing has reached the chip yet.
     bool owned{};
     /// Items whose value is what the chip holds or is owed, so that set() with that value
@@ -310,17 +310,17 @@ struct VerifiedWriteSlotBase : WriteSlotBase<Clock> {
 struct WriteGroupInfo {
     /// Every item's bit set: what a periodic write re-dirties.
     std::uint32_t allItems{};
-    /// The description's Period in milliseconds; 0 when the group is not written cyclically.
+    /// The description's `period` in milliseconds; 0 when the group is not written cyclically.
     std::uint32_t periodMs{};
-    /// The read-back: how long after a write to look (VerifyDelay), how often to look again
-    /// (VerifyInterval); 0 for none.
+    /// The read-back: how long after a write to look (verifyDelay), how often to look again
+    /// (verifyInterval); 0 for none.
     std::uint32_t verifyDelayMs{};
     std::uint32_t verifyIntervalMs{};
     /// The group asks for its registers to be read back after they are written.
     bool verifies{};
-    /// It has an Initial: set at every bring-up unless the application set it.
+    /// It has an `initial`: set at every bring-up unless the application set it.
     bool initial{};
-    /// It is a one-shot command (Transient): never replayed after a bring-up.
+    /// It is a one-shot command (`transient`): never replayed after a bring-up.
     bool transient{};
 };
 
@@ -342,7 +342,7 @@ struct DecodeResult {
 /// What the engine needs of one read group of the chip, beside its slot: everything it would
 /// otherwise have had to ask the group's type for.
 struct ReadGroupInfo {
-    /// The description's Period in milliseconds; 0 when the group is not cyclic.
+    /// The description's `period` in milliseconds; 0 when the group is not cyclic.
     std::uint32_t periodMs{};
     /// The group's period depends on its last sample (`periodNow(Sample const&)`), so the next
     /// deadline is measured from the answer rather than advanced on a grid.
@@ -494,7 +494,7 @@ struct Engine {
           r.prefixBytes;
           r.prefix[1];
       } && Port::Request::maxPrefix >= 2,
-      "the port's Request needs prefix / prefixBytes with MaxPrefix >= 2 (the queued I2C "
+      "the port's Request needs prefix / prefixBytes with maxPrefix >= 2 (the queued I2C "
       "drivers' I2CRequest, SPI's TransportRequest, FakeBusRequest): the engine sends the "
       "register as the prefix instead of copying it in front of the payload");
 
@@ -521,8 +521,8 @@ struct Engine {
                         KVASIR_ENGINE_CONSTANT)
 #undef KVASIR_ENGINE_CONSTANT
 
-    /// A device set none of whose chips reads back (SetOps::VerifyNeeded) or has an Initial
-    /// (InitialNeeded): those paths fold away, hooks and all, as they did when each chip had
+    /// A device set none of whose chips reads back (SetOps::verifyNeeded) or has an `initial`
+    /// (initialNeeded): those paths fold away, hooks and all, as they did when each chip had
     /// them itself. The table and SelfOps say nothing and keep the run-time check.
     template<typename O>
     static constexpr bool noVerify = [] {
@@ -543,7 +543,7 @@ struct Engine {
     }();
 
     /// When the chip's next read-back is due, from its WriteGroupInfo; never for a chip without
-    /// one (a set without one folds it to a constant: SetOps::VerifyNeeded).
+    /// one (a set without one folds it to a constant: SetOps::verifyNeeded).
     template<typename O>
     [[nodiscard]] static TimePoint verifyDue_(O const& ops,
                                               State&   e) {
@@ -572,7 +572,7 @@ struct Engine {
         return std::chrono::milliseconds{count};
     }
 
-    /// A device set with no gated device, or none with a reset line (SetOps::Flags): the
+    /// A device set with no gated device, or none with a reset line (SetOps::flags): the
     /// engine's path for it is left out, not only skipped.
     template<typename O>
     static consteval bool anyGate_() {
@@ -615,7 +615,7 @@ struct Engine {
 
     /// A run is over -- finished, failed, rejected, or abandoned by a reset. Every exit from
     /// a script goes through here, so a gate is never held a turn past the end of a run; a set
-    /// without a gated device (AnyGate) loads no gate knob for it.
+    /// without a gated device (anyGate) loads no gate knob for it.
     template<typename O>
     static void endRun(State&   e,
                        O const& ops) {
@@ -659,7 +659,7 @@ struct Engine {
 
     /// Start over from the reset: parked, probed, or the in-flight net. Whatever was on the
     /// wire is abandoned -- but not what it was for: a write in flight is owed again (its
-    /// dirty bit went at startWrite_), or a Transient one -- an EEPROM page, a clock set --
+    /// dirty bit went at startWrite_), or a `transient` one -- an EEPROM page, a clock set --
     /// would be lost, since the bring-up does not replay it. And the gate is let go.
     template<typename O>
     static void reset(State&   e,
@@ -695,7 +695,7 @@ struct Engine {
         if(initEmpty_(ops, e)) {
             // Nothing to send, so nothing has answered: link() stays `starting` until the
             // chip's first transaction -- a cyclic read, or whatever the application asks --
-            // is acknowledged (progress_). Declared up at once, a missing chip without Init
+            // is acknowledged (progress_). Declared up at once, a missing chip without `init`
             // would come "up" at every probe while its first read NAKs.
             ops.finishInit(e, now);
         } else {
@@ -756,6 +756,32 @@ struct Engine {
         }
     }
 
+    /// The part is configured again from its reset although it is there: what it does now is
+    /// not what its bring-up asked for.
+    template<typename O>
+    static void bringUpAgain(State&   e,
+                             O const& ops) {
+        e.consecutiveFailures_ = 0;
+        e.waiting_             = false;
+        e.up_                  = false;
+        e.acked_               = false;
+        e.phase_               = Phase::reset;
+        ops.forgetSamples(e);
+    }
+
+    /// A run of the current read group is over and brought no new sample: the group waits for
+    /// its next deadline, and where that has gone on for the group's staleAfter the part is
+    /// brought up again. A part that acknowledges and never delivers looks like a good one to
+    /// everything else: no NAK to park it, no faults in a row.
+    template<typename O>
+    static void endEmptyRun(State&    e,
+                            O const&  ops,
+                            TimePoint now) {
+        reschedule(e, ops, e.group_, now);
+        endRun(e, ops);
+        if(ops.overdue(e, e.group_, now)) { bringUpAgain(e, ops); }
+    }
+
     /// Run the read group again from its first step after `retryAfter`, or give up on this
     /// run once the retry limit is reached: the sample is rejected.
     template<typename O>
@@ -772,8 +798,7 @@ struct Engine {
             ++s.rejected;
             s.retries = 0;
             answered(s, Answer::rejected);
-            reschedule(e, ops, e.group_, now);
-            endRun(e, ops);
+            endEmptyRun(e, ops, now);
         }
     }
 
@@ -855,6 +880,10 @@ struct Engine {
         case DecodeKind::retry: break;   // handled above
         }
         s.retries = 0;
+        if(r.kind != DecodeKind::ok) {
+            endEmptyRun(e, ops, now);
+            return;
+        }
         reschedule(e, ops, e.group_, now);
         endRun(e, ops);
     }
@@ -902,7 +931,7 @@ struct Engine {
                 // since is owed again -- without this the value is lost silently while
                 // value<W>() still reports it. Only the items it did set (`known`): an item
                 // it never touched holds a default-constructed Value the chip was never
-                // told, and must not be told now. A Transient group is a one-shot command
+                // told, and must not be told now. A `transient` group is a one-shot command
                 // and not a state: replaying it would burn an EEPROM write cycle or
                 // re-apply a stale wall-clock time.
                 if(s.owned) { s.dirty.store(s.known, std::memory_order_release); }
@@ -914,10 +943,10 @@ struct Engine {
     /// without dropping off the bus, or a supply dip it rode through) and is configured again
     /// -- everything it was told, not just the register that showed it, and bringUps() counts
     /// it, since whatever the application set up beyond the write groups is lost too. A chip
-    /// whose Init writes registers (a power mode, a config load) is brought up again: that is
+    /// whose `init` writes registers (a power mode, a config load) is brought up again: that is
     /// state no write group restores. Any other chip keeps its bring-up and has its write groups
     /// written again as a bring-up would (scheduleWrites): in the order of Writes, so an
-    /// expander's output latch is back before its directions drive the pins; a Transient group
+    /// expander's output latch is back before its directions drive the pins; a `transient` group
     /// is a command, not a state, and is not. Either way no sample taken from the reset part
     /// stands: valid() waits for one read after it.
     template<typename O>
@@ -925,7 +954,7 @@ struct Engine {
                                O const& ops) {
         ops.forgetSamples(e);
         if(initWrites_(ops, e)) {
-            // the next turn begins the Init (step: Phase::run, not up); its end counts the
+            // the next turn begins the `init` (step: Phase::run, not up); its end counts the
             // bring-up and owes every write group again
             e.up_ = false;
             return;
@@ -934,7 +963,7 @@ struct Engine {
         for(std::uint8_t w = 0; w < static_cast<std::uint8_t>(writes_(ops, e).size()); ++w) {
             if(writes_(ops, e)[w].transient) { continue; }
             auto& s = ops.writeSlot(e, w);
-            // `known`: what the chip holds or is owed. An item never set and without an Initial
+            // `known`: what the chip holds or is owed. An item never set and without an `initial`
             // was never told anything, and must not be told a default-constructed Value now.
             if(s.known != 0) { s.dirty.fetch_or(s.known, std::memory_order_relaxed); }
         }
@@ -953,7 +982,7 @@ struct Engine {
     }
 
     /// The read-back came in: compare it against what was written. A mismatch of a state has
-    /// the part configured again (configureAgain); one of a Transient command (a calibration
+    /// the part configured again (configureAgain); one of a `transient` command (a calibration
     /// that has not finished) sends that item again. Either is bounded by maxRetries, so a bit
     /// that cannot hold its value is not rewritten for ever.
     template<typename O>
@@ -1406,7 +1435,7 @@ struct Engine {
             }
             if(!e.acked_) {
                 e.acked_ = true;
-                // no Init: the first ACK is the chip coming up
+                // no `init`: the first ACK is the chip coming up
                 if(e.up_) { logUp(name_(ops, e), e.dev_->address, e.identified_); }
             }
             afterTransaction(e, ops, now);
@@ -1510,10 +1539,11 @@ struct Engine {
         if(e.consecutiveFailures_ != std::numeric_limits<std::uint8_t>::max()) {
             ++e.consecutiveFailures_;
         }
+        bool stale = false;
         switch(e.running_) {
         case Running::init:
             // Start over from the reset, after faultBackoff; Presence parks the device after
-            // enough NAKs and the first Init step becomes its probe.
+            // enough NAKs and the first `init` step becomes its probe.
             e.phase_ = Phase::reset;
             if constexpr(features.faultBackoff) { e.initFailed_ = true; }
             break;
@@ -1525,6 +1555,9 @@ struct Engine {
                 s.retries = 0;
                 answered(s, Answer::failed);
                 reschedule(e, ops, e.group_, now);
+                // a part that acknowledges the command in front of every read it fails never
+                // comes to faultsBeforeReinit: each ACK starts that count over
+                stale = ops.overdue(e, e.group_, now);
             }
             break;
         case Running::write:
@@ -1539,16 +1572,12 @@ struct Engine {
         case Running::none: break;
         }
         endRun(e, ops);
+        if(stale) { bringUpAgain(e, ops); }
         // Past the bring-up and still failing: the chip is configured again from the
         // start. After the per-phase handling above, so a write is owed before the
-        // bring-up that would otherwise not replay a Transient one.
+        // bring-up that would otherwise not replay a `transient` one.
         if(e.phase_ == Phase::run && e.consecutiveFailures_ >= e.dev_->knobs.faultsBeforeReinit) {
-            e.consecutiveFailures_ = 0;
-            e.waiting_             = false;
-            e.up_                  = false;
-            e.acked_               = false;
-            e.phase_               = Phase::reset;
-            ops.forgetSamples(e);
+            bringUpAgain(e, ops);
         }
     }
 

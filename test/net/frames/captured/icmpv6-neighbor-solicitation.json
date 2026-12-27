@@ -1,0 +1,13 @@
+[
+  {
+    "name": "icmpv6-neighbor-solicitation-9",
+    "description": "icmpv6-neighbor-solicitation, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "3333ffef000102000000000286dd6000000000203afffe80000000000000000000fffe000002ff0200000000000000000001ffef00018700e00a00000000fe80000000000000dcadbefffeef00010101020000000002",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "lo-icmpv6-echo-request-12",
+    "description": "icmpv6-echo-request, as dissected by tshark",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd600d1c5600403a4000000000000000000000000000000001000000000000000000000000000000018000f6c837b10001ec14786a0000000023b60a0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-icmpv6-echo-request-13",
+    "description": "icmpv6-echo-request, as dissected by tshark",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd600d1c5600403a4000000000000000000000000000000001000000000000000000000000000000018000757037b10002ed14786a00000000a30d0b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  },
+  {
+    "name": "lo-icmpv6-echo-request-14",
+    "description": "icmpv6-echo-request, as dissected by tshark",
+    "origin": "lo_fixed.pcap, the loopback interface of the build host",
+    "device": {
+      "mac": "00:00:00:00:00:00",
+      "ipv4": "127.0.0.1",
+      "ipv6": "::1"
+    },
+    "frame": "00000000000000000000000086dd600d1c5600403a4000000000000000000000000000000001000000000000000000000000000000018000e51137b10003ee14786a00000000326b0b0000000000101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+    "reachesTransport": false,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2
+    }
+  }
+]

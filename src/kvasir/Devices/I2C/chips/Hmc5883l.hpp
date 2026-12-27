@@ -116,7 +116,7 @@ struct Hmc5883lX {
             NanoTesla x{}, y{}, z{};
         };
 
-        /// `CountsPerGauss` counts per gauss, and a gauss is 100'000 nT.
+        /// `countsPerGauss` counts per gauss, and a gauss is 100'000 nT.
         [[nodiscard]] static constexpr Engine::Outcome<Sample> decode(Bytes data,
                                                                       Sample const&) {
             if((data.u8(6) & 0x01U) == 0) { return Engine::Outcome<Sample>::unchanged(); }   // RDY

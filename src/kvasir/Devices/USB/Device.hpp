@@ -6,6 +6,7 @@
 #include "Config.hpp"
 #include "ControlTransfer.hpp"
 #include "Descriptors.hpp"
+#include "Hot.hpp"
 #include "Mixins.hpp"
 
 #include <algorithm>
@@ -109,7 +110,7 @@ private:
                   "the backend lacks part of what kvasir/Devices/USB/Backend.hpp lists for the "
                   "controller");
     static_assert(Backend::maxPacketSize == maxPacketSize,
-                  "the backend's MaxPacketSize differs from the 64 bytes the descriptors promise");
+                  "the backend's maxPacketSize differs from the 64 bytes the descriptors promise");
     static_assert(1 + Layout::endpointCount <= Backend::endpointCount,
                   "the mixins use more endpoint numbers than the controller has");
 
@@ -199,7 +200,7 @@ private:
         }
     };
 
-    static void onIsr() { Backend::template dispatchEvents<Sink>(); }
+    [[USB_HOT]] static void onIsr() { Backend::template dispatchEvents<Sink>(); }
 
     static void endpointConfig() {
         Ep0In::setupEndpoint();
@@ -207,7 +208,7 @@ private:
         MixinsBase::callSetupEndpoints();
     }
 
-    static void handleSuspend(bool isSuspended) {
+    [[USB_COLD]] static void handleSuspend(bool isSuspended) {
         if(suspended.exchange(isSuspended) == isSuspended) { return; }
         MixinsBase::callSuspended(isSuspended);
         if constexpr(requires { ConfigT::suspendCallback(isSuspended); }) {
@@ -215,9 +216,11 @@ private:
         }
     }
 
-    static void handleBusReset() {
+    [[USB_COLD]] static void handleBusReset() {
+        // A bus reset is activity too: it ends a suspend, and whoever heard of the suspend hears that, before
+        // the reset itself reaches the mixins.
+        handleSuspend(false);
         ep0Control.reset();
-        suspended = false;
         // Some controllers forget their endpoints on a bus reset (the SAM one all but endpoint
         // 0, and every endpoint's interrupts); setting them up again costs the others nothing.
         endpointConfig();
@@ -291,8 +294,8 @@ private:
         }
     }
 
-    static void handleAbortDone(std::size_t epNum,
-                                bool        in) {
+    [[USB_COLD]] static void handleAbortDone(std::size_t epNum,
+                                             bool        in) {
         using namespace std::string_view_literals;
         if(!MixinsBase::callAbortDone(epNum, in)) {
             KVASIR_LOG_LIMITED(faults.note(Fault::unhandledAbortDone, epNum, in),
@@ -319,6 +322,12 @@ private:
     static constexpr bool isRuntimeString = requires { std::get<I>(descriptorStrings).f; };
 
     static constexpr std::size_t stringCount = std::tuple_size_v<decltype(descriptorStrings)>;
+    static_assert(stringCount + 1 == firstInterfaceString,
+                  "the interfaces' strings follow the device's (Config.hpp)");
+
+    static constexpr std::size_t totalInterfaceCount = Layout::interfaceCount;
+    static_assert(firstInterfaceString + totalInterfaceCount < 0xEE,
+                  "an interface's string index would meet the Microsoft OS 1.0 one");
 
     static constexpr bool anyRuntimeString = []<std::size_t... Ns>(std::index_sequence<Ns...>) {
         return (isRuntimeString<Ns> || ...);
@@ -353,6 +362,31 @@ private:
         }
     }
 
+    // Interface N's own string (Config.hpp interfaceString), a finished descriptor in flash; empty without one.
+    template<std::size_t N>
+    static constexpr auto interfaceString = [] {
+        constexpr std::string_view text = interfaceStringOf<ConfigT>(N);
+        static_assert(text.size() <= 126, "a string descriptor holds 126 characters at most");
+        std::array<std::byte, text.empty() ? 0 : 2 + (2 * text.size())> descriptor{};
+        if constexpr(!text.empty()) {
+            descriptor[0] = static_cast<std::byte>(descriptor.size());
+            descriptor[1] = static_cast<std::byte>(DescriptorType::string);
+            for(std::size_t i = 0; i != text.size(); ++i) {
+                descriptor[2 + (2 * i)] = static_cast<std::byte>(text[i]);   // UTF-16LE, ASCII only
+            }
+        }
+        return descriptor;
+    }();
+
+    template<std::size_t N>
+    static bool sendInterfaceString(SetupPacket const& pkt) {
+        if constexpr(interfaceString<N>.empty()) {
+            return false;
+        } else {
+            return ep0INDataPhase(interfaceString<N>, pkt.wLength);
+        }
+    }
+
     static bool handleStringDescriptor(SetupPacket const& pkt) {
         // String 0: the languages, of which there is one (English US).
         static constexpr std::array<std::byte, 4> languages{std::byte{4},
@@ -372,6 +406,11 @@ private:
         [&]<std::size_t... Ns>(std::index_sequence<Ns...>) {
             static_cast<void>(((Ns + 1 == index && (handled = sendString<Ns>(pkt), true)) || ...));
         }(std::make_index_sequence<stringCount>{});
+        [&]<std::size_t... Ns>(std::index_sequence<Ns...>) {
+            static_cast<void>((
+              (Ns + firstInterfaceString == index && (handled = sendInterfaceString<Ns>(pkt), true))
+              || ...));
+        }(std::make_index_sequence<totalInterfaceCount>{});
         return handled;
     }
 
@@ -440,8 +479,6 @@ private:
         }
     }
 
-    static constexpr std::size_t totalInterfaceCount = Layout::interfaceCount;
-
     // Standard requests no mixin claimed: interfaces without endpoints of their own always
     // run alternate setting 0, and EP0 is never halted.
     static bool handleStandardFallback(SetupPacket const& pkt) {
@@ -480,7 +517,7 @@ private:
         return false;
     }
 
-    static void handleSetupPacket(SetupPacket const& pkt) {
+    [[USB_COLD]] static void handleSetupPacket(SetupPacket const& pkt) {
         remainingControlData = {};
         endOfTransferPending = false;
         ep0Control.transition(ControlStage::setup);
@@ -625,6 +662,9 @@ public:
 
     //Public API
     static bool isConfigured() { return configuration != 0; }
+
+    /// The buffer a string made at run time (a serial number read from the chip) is put together in: 0 without one.
+    static constexpr std::size_t runtimeStringBytes = sizeof(stringDescriptorBuffer);
 
     /// Whether the bus is suspended: no traffic for 3 ms, the host asleep or the cable out. Only as
     /// good as the backend's report; one that reports nothing leaves it false.

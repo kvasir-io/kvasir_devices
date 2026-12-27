@@ -32,7 +32,7 @@ namespace Ad7291Detail {
 /// rather than as a neighbouring channel's voltage.
 ///
 /// The command register cannot be read back, so it is rewritten every five seconds by a
-/// write group with a Period. Command low byte: D7 TSENSE, D5 noise-delayed bit trial
+/// write group with a `period`. Command low byte: D7 TSENSE, D5 noise-delayed bit trial
 /// (the datasheet recommends it unconditionally), D4 EXT_REF = 0 (internal 2.5 V),
 /// D0 autocycle = 0.
 ///
@@ -78,7 +78,7 @@ struct Ad7291 {
 
     /// Write-only, so there is nothing to read back and nothing to verify (`readBack`: a
     /// Config's readBackInterval leaves it alone). Rewritten every five seconds instead, which
-    /// is what Period on a write group does.
+    /// is what `period` on a write group does.
     struct Command {
         using Value                           = std::uint16_t;
         static constexpr std::size_t bytes    = 2;

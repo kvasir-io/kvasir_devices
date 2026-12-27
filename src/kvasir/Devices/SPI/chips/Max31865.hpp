@@ -203,7 +203,7 @@ namespace Kvasir { namespace SPI {
                 }
             };
 
-            /// Read back every RegisterCheck to catch a part that lost them (brown-out). Reading 01h/02h
+            /// Read back every `registerCheck` to catch a part that lost them (brown-out). Reading 01h/02h
             /// raises DRDY (MAX31865.md:301, :712), so one conversion goes unread.
             struct Registers {
                 static constexpr auto       period = std::chrono::milliseconds{RegisterCheckMs};
@@ -253,7 +253,7 @@ namespace Kvasir { namespace SPI {
     /// thresholds only.
     ///
     /// A part that answers and gives no reading is brought up again for as long as it takes;
-    /// from the third bring-up in a row on (`PlainBringUps`) with a lever before it, see
+    /// from the third bring-up in a row on (`plainBringUps`) with a lever before it, see
     /// Max31865Lever. The part has no reset: its supply is the only thing beyond these.
     template<typename Master,
              typename Clock,
@@ -537,7 +537,7 @@ namespace Kvasir { namespace SPI {
             if(n != 0xFFFF) { ++n; }
         }
 
-        /// Plain for the first PlainBringUps, then vbias, faultCycle, plain, and round again.
+        /// Plain for the first plainBringUps, then vbias, faultCycle, plain, and round again.
         [[nodiscard]] static constexpr Lever leverFor_(std::uint16_t barren) {
             if(plainBringUps == 0 || barren <= plainBringUps) { return Lever::none; }
             switch((barren - plainBringUps - 1U) % levers) {

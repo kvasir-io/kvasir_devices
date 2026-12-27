@@ -11,7 +11,7 @@
 //                       part that answered (only chips that need it)
 //   countRead           a counted read whose length an earlier step read
 //   ready               the running read group's ready(): a check or stopUnless step asks it
-//   oracle, identify    the Identity registers against the data sheet, and setup() on a probe copy of the State:
+//   oracle, identify    the `identity` registers against the data sheet, and setup() on a probe copy of the State:
 //                       both say whether the script may go on
 //   clearInit           the bring-up's buffer, cleared before a run: setup() and an identify step see only this run's
 //   finishInit          the end of a bring-up; calls back into the engine (a thunk: a device set passes its own ops)
@@ -27,6 +27,8 @@
 //   readSlot            the half of group g's slot the engine can touch without knowing the group's type
 //   periodNow           the period group g runs at now (what `period<G>(ms)` set, or the chip State's)
 //   dynamicPeriod       the one a group whose period follows its readings asks for after this sample
+//   overdue             a run of group g brought no new sample: true when that has gone on for the group's staleAfter
+//                       and the part is to be brought up again (only chips with a group that states one)
 //   prepareRead         the group's prepare() and the buffer lengths this run works with
 //   decode              the group's decode(): it stores the sample and says what the engine has to do about it
 //   writes, writeSlot   the chip's write groups, the same way
@@ -35,10 +37,10 @@
 //   verifySlot          write group w's slot as a verifying one (only for a group that verifies)
 //   encodeForVerify     item `item` of group w encoded again into the read-back buffer: what to read
 //   verifyMatches       what came back is what was written (the group's verify(), else equal bytes)
-//   applyInitial        group w's items that are not in `known` set to its Initial (a group that has one)
+//   applyInitial        group w's items that are not in `known` set to its `initial` (a group that has one)
 //   name, registerBytes, initEmpty, initWrites   the small fields last, together (between the pointers each cost
 //                       padding): the chip's name for the log, 0/1/2 register address bytes, "sends nothing to come
-//                       up", and "its Init writes registers" (a part that lost them is brought up again, not only
+//                       up", and "its `init` writes registers" (a part that lost them is brought up again, not only
 //                       written again: Engine::configureAgain)
 //
 // Row kinds: HOOK(name, Result, (args after State&)); HOOK_IF(..., Needs, none) - a device set none of whose chips
@@ -71,6 +73,7 @@
     HOOK   (periodNow,       std::chrono::milliseconds,       (std::uint8_t))                                   \
     HOOK_IF(dynamicPeriod,   std::chrono::milliseconds,       (std::uint8_t),         needsDynamicPeriod,       \
                                                                                       std::chrono::milliseconds{}) \
+    HOOK_IF(overdue,         bool,                            (std::uint8_t, TimePoint), needsStaleAfter, false) \
     HOOK   (prepareRead,     void,                            (std::uint8_t))                                   \
     HOOK   (decode,          DecodeResult,                    (std::uint8_t))                                   \
     CONST  (writes,          std::span<WriteGroupInfo const>)                                                   \

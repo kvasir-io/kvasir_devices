@@ -12,14 +12,14 @@ namespace Kvasir::Engine {
 /// stand on -- never derived from the rest of the description, which is what they judge:
 ///
 ///     /// INA226.md:874..883: Manufacturer ID (FEh) 5449h, Die ID (FFh) 2260h or 2261h.
-///     static constexpr std::array Identity{
+///     static constexpr std::array identity{
 ///       RegisterCheck{"manufacturer-id", 0xFE, 2, true, 0xFFFF, 0x5449},
 ///       RegisterCheck{"die-id", 0xFF, 2, true, 0xFFFE, 0x2260},
 ///     };
 ///
-/// `Identity` is what tells the part from any other: the engine reads and compares it first in
+/// `identity` is what tells the part from any other: the engine reads and compares it first in
 /// every bring-up, and the device is not identified, not answering and not written to until it
-/// matches (Device.hpp). `AfterBringUp`, a second array of the same kind, is what a finished
+/// matches (Device.hpp). `afterBringUp`, a second array of the same kind, is what a finished
 /// bring-up leaves in the part; the engine does not read it, a hardware test
 /// does -- off the real part, past the driver.
 struct RegisterCheck {

@@ -16,8 +16,8 @@
 /// A NAK is the device not answering; a bus fault says nothing about it. After
 /// `absentAfterNaks` NAKs in a row the device is parked -- the engine runs no turn for it
 /// and puts nothing on the bus -- and probed with one bring-up per interval, 1 s, 2 s, 4 s
-/// ... `probeIntervalMax`. The probe is the driver's own first transaction -- its first Init
-/// step, or for a chip with no Init whatever it sends first, and only its ACK makes such a chip
+/// ... `probeIntervalMax`. The probe is the driver's own first transaction -- its first `init`
+/// step, or for a chip with no `init` whatever it sends first, and only its ACK makes such a chip
 /// answering again (Device::link()); an ACK
 /// unparks the device at once, a NAK leaves it parked until the next interval.
 ///

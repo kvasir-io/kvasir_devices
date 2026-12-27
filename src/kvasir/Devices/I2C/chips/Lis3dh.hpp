@@ -71,6 +71,10 @@ struct Lis3dhX {
 
     struct Motion {
         static constexpr auto period = std::chrono::milliseconds{20};
+        /// It converts by itself at 100 Hz: this long without a new frame is a part that lost its mode, and
+        /// it is started again. After a dip of its supply it is in power-down (CTRL_REG1 07h, ODR 0,
+        /// LIS3DH.md:1062).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// STATUS_REG (0x27) first, then the outputs: a frame is a sample only with ZYXDA (bit 3, "a new set of data is
         /// available", LIS3DH datasheet 8.15 Table 40/41; the converted table merges two cells, the bit is the fifth
         /// of eight from bit 7).

@@ -48,7 +48,10 @@ struct Adxl345 {
     }
 
     struct Motion {
-        static constexpr auto       period = std::chrono::milliseconds{20};
+        static constexpr auto period = std::chrono::milliseconds{20};
+        /// It converts by itself at 100 Hz: this long without a new frame is a part that lost its mode, and
+        /// it is started again. After a dip of its supply it is in standby (POWER_CTL 0, ADXL345.md:632).
+        static constexpr auto       staleAfter = std::chrono::seconds{5};
         static constexpr std::array steps{
           Engine::Step::read({.reg = 0x30, .count = 8})};   // INT_SOURCE, 0x31, DATAX0..DATAZ1
 

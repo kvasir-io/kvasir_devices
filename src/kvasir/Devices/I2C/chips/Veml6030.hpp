@@ -69,7 +69,7 @@ namespace Veml6030Detail {
     }
 
     /// The ALS_CONF word for a gain and an integration time, everything else 0: persistence
-    /// 1, interrupt off, power on. What Config::Initial is, and what an application that
+    /// 1, interrupt off, power on. What Config::initial is, and what an application that
     /// changes range at run time sets Config to.
     [[nodiscard]] constexpr std::uint16_t conf(Gain        gain,
                                                Integration integration) {

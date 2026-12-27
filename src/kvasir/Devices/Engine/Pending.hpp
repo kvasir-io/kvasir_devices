@@ -33,7 +33,7 @@ struct Pending {
     enum class Outcome : std::uint8_t { running, ok, nack, failed };
 
     /// The callback to hand the bus: interrupt context, stamps and stores. Its size is
-    /// what the bus's CallbackSize has to hold (Device::CallbackBytes).
+    /// what the bus's CallbackSize has to hold (Device::callbackBytes).
     auto callback() {
         auto const gen = generation_.load(std::memory_order_relaxed);
         return [this, gen](typename Port::Result r) { complete(gen, r); };

@@ -349,6 +349,13 @@ namespace Kvasir { namespace SPI {
             return std::chrono::milliseconds{static_cast<std::int64_t>((us + 999U) / 1000U + 1U)};
         }
 
+        /// Settling periods an internal full-scale calibration takes. The data sheet's four (:2756) hold for
+        /// the sinc filters only: measured on an AD7124-4 (ID 0x06, mid and low power), the post
+        /// filters take 6.1 to 6.6 of them and the fast settling ones 5.1 to 6.9.
+        [[nodiscard]] constexpr unsigned fullScalePeriods(Ad7124Filter f) {
+            return f == Ad7124Filter::sinc4 || f == Ad7124Filter::sinc3 ? 4 : 8;
+        }
+
         static_assert(settling(Ad7124Filter::sinc4,
                                384,
                                Ad7124Power::full)
@@ -396,14 +403,15 @@ namespace Kvasir { namespace SPI {
             static constexpr auto        startupDelay  = Config::startupDelay;
 
             /// Calibrations run in mid power at most (full-scale in full power is not supported); zero-scale
-            /// takes one settling period (:4249), full-scale four (:2756). The engine runs no Step::check in
+            /// takes one settling period (:4249), full-scale fullScalePeriods(). The engine runs no Step::check in
             /// Init, so each is waited out at the clock's slowest instead of polling RDY (:2754). Too short a
             /// wait makes the part ignore the next ADC_CONTROL write (SPI_IGNORE_ERR, :3662, :4440).
             static constexpr Ad7124Power calibrationPower
               = Config::power == Ad7124Power::full ? Ad7124Power::mid : Config::power;
             static constexpr auto zeroScaleWait
               = Ad7124Detail::settling(Config::filter, Config::filterSelect, calibrationPower);
-            static constexpr auto fullScaleWait = 4 * zeroScaleWait;
+            static constexpr auto fullScaleWait
+              = Ad7124Detail::fullScalePeriods(Config::filter) * zeroScaleWait;
 
             static constexpr std::size_t initSteps
               = 4 + 4 + channelCount + (calibrates ? 3 : 0) + 2;

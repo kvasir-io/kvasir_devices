@@ -109,7 +109,7 @@ namespace Qmi8658Detail {
 /// QMI8658A has an internal 200k pull-up, 0x6A with SA0 floating or high and 0x6B with it low.
 /// WHO_AM_I 0x00 reads 0x05. STATUS0 0x2E has aDA (bit 0) and gDA (bit 1), which the read of the
 /// data starts with: a frame with neither set is Outcome::unchanged(). RESET 0x60 = 0xB0 is the
-/// soft reset the bring-up opens with; the settle after it is `SoftResetSettle`.
+/// soft reset the bring-up opens with; the settle after it is `softResetSettle`.
 ///
 /// Little-endian 16-bit two's complement, accelerometer 0x35..0x3A then gyroscope
 /// 0x3B..0x40. The magnetometer registers exist in the map but the part has no magnetometer:
@@ -202,6 +202,9 @@ struct Qmi8658 {
 
     struct Motion {
         static constexpr auto period = std::chrono::milliseconds{50};
+        /// It converts by itself: this long without a new frame is a part that lost its mode, and it is
+        /// started again. After a dip of its supply both sensors are off (CTRL7 0, qmi8658c.md:844).
+        static constexpr auto staleAfter = std::chrono::seconds{5};
         /// So the frames that said nothing new are counted (unchanged<Motion>()).
         static constexpr bool timestamped = true;
 

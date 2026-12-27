@@ -1,0 +1,77 @@
+"""Mutants the test `test_tcp_out_of_order` has to notice (tools/net_mutate.py)."""
+
+MUTANTS = [
+    {
+        'name': 'tcpRxDuplicateSegments is not counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '''            if(!repeat) { ++host.stats.tcpRxDuplicateSegments; }   // already have it''',
+        'new': '''            if(!repeat) { }   // already have it''',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': 'tcpOutOfOrderEvicted is not counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '''            ++host.stats.tcpOutOfOrderEvicted;''',
+        'new': '',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    # The count of parked blocks (holdsAny), at each place that changes or uses it.
+    {
+        'name': 'a block parked is not counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '        ++held_;\n',
+        'new': '',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': 'a block let go of stays counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '        --held_;\n',
+        'new': '',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': 'a block given up for a nearer one stays counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '            letGo(*slot);   // now safe',
+        'new': '            slot->releaseSlot();   // now safe',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': 'a stale block stays counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '                    letGo(block);\n                    drained.covered = true;',
+        'new': '                    block.releaseSlot();\n                    drained.covered = true;',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': 'a delivered block stays counted',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '                    letGo(block);\n                    if(drained.fin)',
+        'new': '                    block.releaseSlot();\n                    if(drained.fin)',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': "a closed connection's block stays counted",
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '                letGo(block);\n            }\n        }\n        return released;',
+        'new': '                block.releaseSlot();\n            }\n        }\n        return released;',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+    {
+        'name': 'one block parked counts as none',
+        'file': 'src/kvasir/Net/TcpOutOfOrder.hpp',
+        'old': '        return held_ != 0;',
+        'new': '        return held_ > 1;',
+        'target': 'test_tcp_out_of_order',
+        'command': ['{build}/net/test_tcp_out_of_order'],
+    },
+]

@@ -93,7 +93,7 @@ void blocks() {
 }
 
 void faults() {
-    testCase("a CRC error is read again; a rejected write and a lost data token are failures");
+    testCase("a CRC error is tried again; a rejected write and a lost data token are failures");
     fresh();
     Card                     c{};
     Spi::BusScope<Bus> const cScope{};
@@ -105,13 +105,27 @@ void faults() {
     model.corruptNextRead = true;
     check(d.readBlock(7, in) && in == out, "a CRC error, then the right block");
     checkEq(d.retries(), 1U, "one retry");
+    model.flipWrites = 1;
+    check(d.writeBlock(9, pattern(9)), "a write the card saw a CRC error in is sent again");
+    checkEq(d.retries(), 2U, "a second retry");
+    check(d.readBlock(9, in) && in == pattern(9), "and the card has the right block");
+    model.flipWrites = 3;
+    check(!d.writeBlock(9, out), "a CRC error in every try fails the write");
+    checkEq(d.retries(), 4U, "after writeRetries");
+    checkEq(model.flipWrites, 0, "three tries in all");
+    check(d.readBlock(9, in) && in == pattern(9), "the card kept the block it had");
     model.rejectNextWrite = true;
     check(!d.writeBlock(8, out), "a rejected write fails");
+    check(d.writeBlock(8, out), "the write after it does not");
     model.noTokenNextRead = true;
     check(!d.readBlock(7, in), "a read that never gets its token fails");
-    check(d.failures() == 2U, "two failures counted");
+    check(d.failures() == 3U, "three failures counted");
     check(d.readBlock(7, in) && in == out,
           "and the next read works again (the driver brought the card up again)");
+    model.flipWrites = 9;
+    for(int i = 0; i < 3; ++i) { check(!d.writeBlock(9, out), "CRC errors in every try"); }
+    check(d.writeBlock(9, out), "the write works once the wire does");
+    checkEq(c.bringUps(), 3U, "after a bring-up for eight CRC errors in a row");
 }
 
 #if SD_BLOCK_DEVICE_TEST_HAS_FS

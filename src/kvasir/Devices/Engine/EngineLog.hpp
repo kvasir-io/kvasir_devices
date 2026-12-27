@@ -20,7 +20,7 @@
 
 namespace Kvasir::Engine::Detail {
 
-/// The bring-up finished: the part is there and, unless it failed its Identity, is the chip
+/// The bring-up finished: the part is there and, unless it failed its `identity`, is the chip
 /// the description is for.
 KVASIR_LOG_SHARED void logUp([[maybe_unused]] std::string_view name,
                              [[maybe_unused]] std::uint8_t     address,
@@ -99,7 +99,7 @@ KVASIR_LOG_SHARED void logUnidentified([[maybe_unused]] std::string_view        
       retry);
 }
 
-/// An Identity register read something the data sheet does not allow for this part.
+/// An `identity` register read something the data sheet does not allow for this part.
 KVASIR_LOG_SHARED void logIdentityMismatch([[maybe_unused]] std::string_view name,
                                            [[maybe_unused]] std::uint8_t     address,
                                            [[maybe_unused]] std::string_view check,
@@ -148,6 +148,20 @@ KVASIR_LOG_SHARED void logVerifyStuck([[maybe_unused]] std::string_view name,
       reg,
       got,
       mismatches);
+}
+
+/// A read group without a new sample for longer than its staleAfter: brought up again, twice as
+/// late each time (StaleSlot). Once until a sample comes. Mostly a part that acknowledges
+/// everything, but not always: a slow group reaches its limit before its NAKs park the part.
+KVASIR_LOG_SHARED void logStale([[maybe_unused]] std::string_view          name,
+                                [[maybe_unused]] std::uint8_t              address,
+                                [[maybe_unused]] std::chrono::milliseconds limit) {
+    UC_LOG_W(
+      "{} at {:#04x}: no new sample for more than {} "
+      "-- bringing it up again, not said again until there is one",
+      name,
+      address,
+      limit);
 }
 
 /// A sized prepare() asked for more bytes than its group's buffer holds; the read is clamped.

@@ -48,7 +48,7 @@ namespace Vl53l1xDetail {
       0x01, 0x00, 0x00,                                 // 0x85..0x87
     };
 
-    /// A Step carries at most eight inline bytes (Step::InlineBytes, enforced by
+    /// A Step carries at most eight inline bytes (Step::inlineBytes, enforced by
     /// wellFormed()), and an Init script has no buffer to take a longer payload from, so the
     /// configuration goes out as twelve writes of consecutive registers.
     constexpr std::size_t configChunks
@@ -85,22 +85,22 @@ namespace Vl53l1xDetail {
 ///   RESULT__PEAK_SIGNAL_COUNT_RATE_CROSSTALK_CORRECTED_MCPS_SD0 0x0098
 ///
 /// The bring-up is ULD's `VL53L1X_SensorInit()` followed by `VL53L1X_StartRanging()`: the
-/// 91-byte default configuration (Vl53l1xDetail::DefaultConfiguration, twelve writes), one
+/// 91-byte default configuration (Vl53l1xDetail::defaultConfiguration, twelve writes), one
 /// ranging to let the part run its VHV calibration, interrupt clear, stop, then
 /// VHV_CONFIG__TIMEOUT_MACROP_LOOP_BOUND = 0x09 ("two bounds VHV") and 0x000B = 0 ("start
 /// VHV from the previous temperature"), and ranging started for good.
 ///
 /// ULD waits for that first ranging by polling the data-ready flag. An Init script cannot
-/// poll (a check step belongs to a read group), so the wait is a fixed `FirstRanging`:
+/// poll (a check step belongs to a read group), so the wait is a fixed `firstRanging`:
 /// twice the default 100 ms timing budget. The model ID and the boot flag are read before
 /// any of it; setup() accepts the part when the ID is 0xEACC and FIRMWARE__SYSTEM_STATUS
 /// bit 0 (ULD: "1: booted") is set. ULD polls that flag until the part has booted; here
-/// `StartupDelay` stands in for the poll, and a part that has not booted NAKs the
+/// `startupDelay` stands in for the poll, and a part that has not booted NAKs the
 /// configuration writes and is brought up again from the start.
 ///
 /// Ranging runs continuously at the defaults the configuration carries: long distance mode,
-/// 100 ms timing budget, 100 ms inter-measurement period (`TimingBudget`,
-/// `InterMeasurement` below, which the Ranging period follows), full 16 x 16 SPAD ROI. A read is
+/// 100 ms timing budget, 100 ms inter-measurement period (`timingBudget`,
+/// `interMeasurement` below, which the Ranging period follows), full 16 x 16 SPAD ROI. A read is
 /// ULD's `CheckForDataReady()` / `GetResult()` / `ClearInterrupt()`: GPIO_HV_MUX__CTRL and
 /// GPIO__TIO_HV_STATUS in one two-byte read (the interrupt polarity is bit 4 of the first,
 /// active high when clear, and the flag is bit 0 of the second), a check step that runs the

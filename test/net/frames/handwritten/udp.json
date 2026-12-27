@@ -1,0 +1,137 @@
+[
+  {
+    "name": "udp-to-closed-port",
+    "description": "RFC 1122: a datagram for an unbound port earns an ICMP Port Unreachable.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002112340000401113efc6336401c63364419c40270f000da40868656c6c6f",
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 1,
+      "reply": {
+        "ipProtocol": "1",
+        "icmpType": "3"
+      },
+      "counters": {
+        "udp_dropped_no_socket": 1
+      }
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  },
+  {
+    "name": "udp-to-open-port",
+    "description": "The same datagram to a bound port: delivered, and nothing is sent back.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002112340000401113efc6336401c63364419c402328000da7ef68656c6c6f",
+    "setup": {
+      "udp": [
+        9000
+      ],
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    },
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 0,
+      "counters": {
+        "udp_datagrams_received": 1
+      }
+    }
+  },
+  {
+    "name": "udp-bad-checksum",
+    "description": "RFC 1122: a non-zero UDP checksum that does not verify means the datagram is discarded.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002112340000401113efc6336401c63364419c402328000dd21f68656c6c6f",
+    "setup": {
+      "udp": [
+        9000
+      ],
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    },
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": true,
+      "replies": 0,
+      "counters": {
+        "udp_datagrams_received": 0
+      }
+    }
+  },
+  {
+    "name": "udp-checksum-not-computed",
+    "description": "RFC 768: over IPv4 an all-zero checksum means the sender declined to compute one, and that is legal.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002112340000401113efc6336401c63364419c402328000d000068656c6c6f",
+    "setup": {
+      "udp": [
+        9000
+      ],
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    },
+    "mutate": false,
+    "expect": {
+      "malformed": false,
+      "checksumError": false,
+      "replies": 0,
+      "counters": {
+        "udp_datagrams_received": 1
+      }
+    }
+  },
+  {
+    "name": "udp-length-beyond-frame",
+    "description": "A datagram whose length field claims more than arrived. It must not be answered.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002112340000401113efc6336401c63364419c40270f05789e9d68656c6c6f",
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  },
+  {
+    "name": "udp-length-below-header",
+    "description": "A length field smaller than the UDP header it sits in.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000208004500002112340000401113efc6336401c63364419c40270f0004a41168656c6c6f",
+    "expect": {
+      "malformed": true,
+      "replies": 0
+    },
+    "setup": {
+      "before": [
+        "ffffffffffff02000000000208060001080006040001020000000002c6336401000000000000c6336441"
+      ]
+    }
+  },
+  {
+    "name": "udp6-zero-checksum-is-refused",
+    "description": "RFC 8200 section 8.1: the UDP checksum is mandatory over IPv6; a datagram carrying 0 is discarded, and in particular does NOT earn a Port Unreachable for its closed port (which would prove it was parsed as valid). The v4 twin (udp.json) is legal and answered.",
+    "origin": "hand-written; synthetic, not captured",
+    "frame": "deadbeef000102000000000286dd60000000000c1140fe80000000000000000000fffe000002fe80000000000000dcadbefffeef00018e76270f000c000068656c6c",
+    "expect": {
+      "malformed": false,
+      "checksumError": true,
+      "replies": 0,
+      "counters": {
+        "frames_dropped_checksum": 1
+      }
+    }
+  }
+]

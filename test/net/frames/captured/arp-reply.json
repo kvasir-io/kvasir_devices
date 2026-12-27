@@ -1,0 +1,14 @@
+[
+  {
+    "name": "arp-reply-0",
+    "description": "arp-reply, as dissected by tshark",
+    "origin": "live.pcap, isolated test network; re-addressed to 198.51.100.0/24",
+    "frame": "deadbeef000102000000000208060001080006040002020000000002c6336401deadbeef0001c6336441",
+    "reachesTransport": true,
+    "expect": {
+      "malformed": false,
+      "repliesAtMost": 2,
+      "checksumError": false
+    }
+  }
+]

@@ -1,0 +1,6 @@
+# Cases generated from downloaded public captures (tools/net_fetch_external_captures.sh).
+#
+# Not tracked, deliberately: the tcpdump collection is BSD-3 and the Wireshark
+# one states no licence at all, and the fetch script plus the generator is how
+# anyone reproduces them. The corpus runs with or without this directory.
+external/

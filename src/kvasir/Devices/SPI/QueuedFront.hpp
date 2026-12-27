@@ -36,6 +36,18 @@ namespace Kvasir { namespace SPI {
         /// Ends the hold on `l` (Lines::hold): CS goes up, and the next device may start.
         static void releaseHold(Lines const& l) { Core::releaseHold(l); }
 
+        /// Only on a master with no completion interrupt (the SAM's), where nothing but a look finds a transfer's
+        /// end: looks for it now, as turn() does first, and returns how many ends the looks - this one, turn()'s -
+        /// have found so far, wrapping (QueueCore::pollCompletion). A driver that judges how long its request has
+        /// been on the wire looks before it judges - a request that ended while the application was away is found
+        /// only by a look - and restarts that time when the count moved since its last look: a part went on the
+        /// wire at a look it did not see. Absent where the interrupt finds the end: `requires` tells a driver.
+        [[nodiscard]] static std::uint32_t pollCompletion()
+            requires(Core::endsFoundByLook)
+        {
+            return Core::pollCompletion();
+        }
+
         /// Receive overruns the hardware reported (the transfer failed).
         static std::uint32_t overruns()
             requires(Core::features.counters)
