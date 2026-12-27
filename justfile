@@ -172,9 +172,10 @@ net config=default_config: (configure config)
         n = n[len("net_"):] if n.startswith("net_fuzz_") else n
         parts = n.split("_")
         n = next(("_".join(parts[:k]) for k in range(len(parts), 0, -1) if "_".join(parts[:k]) in known), n)
-        # else the executable the test runs (net_sim_addresses_drop_each: test_sim_addresses), once it is built
-        if n not in known and c and os.path.basename(c[0]) in known:
-            n = os.path.basename(c[0])
+        # else the same with test_ for net_ (net_sim_addresses_drop_each: test_sim_addresses)
+        if n not in known and parts[0] == "net":
+            parts[0] = "test"
+            n = next(("_".join(parts[:k]) for k in range(len(parts), 1, -1) if "_".join(parts[:k]) in known), n)
         print(n)' <(ninja -C "$dir" -t targets all) "$dir" | sort -u)
     cmake --build "$dir" -j{{ jobs }} --target "${targets[@]}"
     ctest --test-dir "$dir" --output-on-failure -j{{ jobs }} -L net --no-tests=error
