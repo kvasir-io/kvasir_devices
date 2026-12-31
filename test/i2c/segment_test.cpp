@@ -93,6 +93,13 @@ static_assert(pairIs(Sd::Seg::dp,
                      0x03),
               "the point is channel 4, the low field of the digit's second byte: the +3");
 
+// S is the 5, t has the four segments of the left side and the foot; the other letters are theirs.
+static_assert(Sd::glyph('S') == Sd::hexDigits[5] && Sd::glyph('s') == Sd::hexDigits[5]);
+static_assert(Sd::glyph('t') == (Sd::Seg::d | Sd::Seg::e | Sd::Seg::f | Sd::Seg::g));
+static_assert(Sd::glyph('T') == Sd::glyph('t'));
+static_assert(Sd::glyph('E') == Sd::hexDigits[14] && Sd::glyph('5') == Sd::hexDigits[5]);
+static_assert(Sd::glyph('u') == Sd::glyph('U') && Sd::glyph('x') == Sd::blank);
+
 // Whole numbers on the wire: the rightmost digit on LEDOUT0/1.
 static_assert(ledOut(Sd::number<3>(7))
                 == Pca::LedOut{0xF0,

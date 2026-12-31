@@ -116,8 +116,8 @@ inline constexpr std::array<Glyph, 16> hexDigits{
 };
 
 /// A character as a glyph: the hex digits in either case, a few letters that read
-/// unambiguously on seven segments (H L n o P r U, for "Err", "OFF", "Hi"), '-', '_' and
-/// ' '. Anything else is blank.
+/// unambiguously on seven segments (H L n o P r U, for "Err", "OFF", "Hi"), S (drawn as the 5)
+/// and t (for "SEt"), '-', '_' and ' '. Anything else is blank.
 [[nodiscard]] constexpr Glyph glyph(char c) {
     if(c >= '0' && c <= '9') { return hexDigits[static_cast<std::size_t>(c - '0')]; }
     if(c >= 'a' && c <= 'f') { return hexDigits[10 + static_cast<std::size_t>(c - 'a')]; }
@@ -137,6 +137,10 @@ inline constexpr std::array<Glyph, 16> hexDigits{
     case 'p': return Seg::a | Seg::b | Seg::e | Seg::f | Seg::g;
     case 'r':
     case 'R': return Seg::e | Seg::g;
+    case 'S':
+    case 's': return hexDigits[5];
+    case 't':
+    case 'T': return Seg::d | Seg::e | Seg::f | Seg::g;
     case 'U':
     case 'u': return Seg::b | Seg::c | Seg::d | Seg::e | Seg::f;
     default:  return blank;
