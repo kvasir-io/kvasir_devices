@@ -453,6 +453,74 @@ void as7341() {
     }());
 }
 
+// KTD2026 "Reg1 Flash Period and Reg2/Reg3 ON Timer 1/2": code 0 is 128 ms, code n >= 1 is
+// (n + 2) x 128 ms up to 126; 127 is One Shot.
+using Ktd = Chips::Ktd2026<>;
+using Kvasir::Millis32;
+
+static_assert(Ktd::periodCode(0ms) == 0 && Ktd::periodCode(128ms) == 0
+              && Ktd::periodCode(255ms) == 0);
+static_assert(Ktd::periodCode(256ms) == 1 && Ktd::periodCode(384ms) == 1
+              && Ktd::periodCode(447ms) == 1);
+static_assert(Ktd::periodCode(448ms) == 2 && Ktd::periodCode(512ms) == 2);
+static_assert(Ktd::periodCode(1664ms) == 11);
+static_assert(Ktd::periodCode(16'384ms) == 126 && Ktd::periodCode(100s) == 126
+              && Ktd::periodCode(Millis32::max()) == 126);
+static_assert([] {
+    for(unsigned c = 0; c <= Ktd::maxPeriodCode; ++c) {
+        auto const code = static_cast<std::uint8_t>(c);
+        if(Ktd::periodCode(Ktd::periodOfCode(code)) != code) { return false; }
+    }
+    return true;
+}());
+
+// Reg2: 1/256 of the period the part then runs at (1000 ms runs as 1024 ms, 60 s as 16.384 s).
+static_assert(Ktd::onCode(832ms,
+                          1664ms)
+              == 128);
+static_assert(Ktd::onCode(0ms,
+                          1664ms)
+              == 0);
+static_assert(Ktd::onCode(1664ms,
+                          1664ms)
+                == 255
+              && Ktd::onCode(Millis32::max(),
+                             1664ms)
+                   == 255);
+static_assert(Ktd::onCode(500ms,
+                          1000ms)
+              == 125);
+static_assert(Ktd::onCode(8192ms,
+                          60s)
+              == 128);
+static_assert(Ktd::onCode(1ms,
+                          1024ms)
+                == 0
+              && Ktd::onCode(2ms,
+                             1024ms)
+                   == 1);
+
+// Reg5: code 0 is 2 ms, code n is n x 128 ms, at most 15.
+static_assert(Ktd::rampCode(0ms) == 0 && Ktd::rampCode(2ms) == 0 && Ktd::rampCode(64ms) == 0);
+static_assert(Ktd::rampCode(65ms) == 1 && Ktd::rampCode(128ms) == 1 && Ktd::rampCode(191ms) == 1);
+static_assert(Ktd::rampCode(192ms) == 2 && Ktd::rampCode(768ms) == 6);
+static_assert(Ktd::rampCode(1920ms) == 15 && Ktd::rampCode(10s) == 15
+              && Ktd::rampCode(Millis32::max()) == 15);
+
+// three members are a steady colour, and the flash is part of what a colour is
+static_assert(Ktd::Rgb{0,
+                       0,
+                       3}
+                .flash
+              == Ktd::Flash{});
+static_assert(Ktd::Rgb{0,
+                       0,
+                       3}
+              != Ktd::Rgb{0,
+                          0,
+                          3,
+                          {.period = 1664ms}});
+
 void ktd2026() {
     I2cCase const    testcase{"KTD2026"};
     RegisterModel<1> ktd{0x30};
@@ -481,14 +549,89 @@ void ktd2026() {
     // red on, blue on, green off; a current register counts from zero and tops out at 191
     // (24 mA), so 255 is clamped: 0xBF, 128 is 0x7F, in the chip's R B G order
     {
-        auto const ramp = findWrite({0x05, 0x00});
-        auto const d1   = findWrite({0x06, 0xBF}, ramp);
-        auto const d2   = findWrite({0x07, 0x7F}, d1);
-        auto const d3   = findWrite({0x08, 0x00}, d2);
-        auto const ctrl = findWrite({0x04, 0x05}, d3);
+        auto const ramp   = findWrite({0x05, 0x00});
+        auto const d1     = findWrite({0x06, 0xBF}, ramp);
+        auto const d2     = findWrite({0x07, 0x7F}, d1);
+        auto const d3     = findWrite({0x08, 0x00}, d2);
+        auto const period = findWrite({0x01, 0x00}, d3);
+        auto const onTime = findWrite({0x02, 0x00}, period);
+        auto const ctrl   = findWrite({0x04, 0x05}, onTime);
         check(ctrl < FakeBus::log.size(),
-              "no ramp, red (clamped to 191), blue and green, then channel control 0x05");
+              "no ramp, red (clamped to 191), blue and green, no flash timer, then channel "
+              "control 0x05");
     }
+
+    // sets a colour and gives back what it put on the wire
+    auto const send = [&](Ktd::Rgb const& colour) {
+        auto const from   = FakeBus::log.size();
+        auto const before = kt.writes<Ktd::Colour>();
+        kt.set<Ktd::Colour>(colour);
+        check(runUntil(
+                kt,
+                [&] { return kt.writes<Ktd::Colour>() > before; },
+                200ms),
+              "a new colour is written");
+        return writes(from);
+    };
+    using Wire = std::vector<std::vector<std::uint8_t>>;
+
+    // blue breathing: 768 ms up and down (code 6 each), 832 ms of 1664 ms lit, on flash timer 1
+    check(send({
+            0,
+            0,
+            3,
+            {.period = 1664ms, .on = 832ms, .rise = 768ms, .fall = 768ms}
+    })
+            == Wire{{0x05, 0x66},
+                    {0x06, 0x00},
+                    {0x07, 0x02},
+                    {0x08, 0x00},
+                    {0x01, 0x0B},
+                    {0x02, 0x80},
+                    {0x04, 0x08}},
+          "breathing: ramp, currents, period 11, half lit, then blue on flash timer 1");
+    // rise in bits 3:0, fall in bits 7:4; every lit channel flashes
+    check(send({
+            1,
+            2,
+            3,
+            {.period = 20s, .on = 20s, .rise = 128ms, .fall = 5s}
+    })
+            == Wire{{0x05, 0xF1},
+                    {0x06, 0x00},
+                    {0x07, 0x02},
+                    {0x08, 0x01},
+                    {0x01, 0x7E},
+                    {0x02, 0xFF},
+                    {0x04, 0x2A}},
+          "the extremes: fall clamped to 15, period to 126, on to 255, all three on timer 1");
+    check(send({
+            0,
+            0,
+            3,
+            {.period = 256ms, .on = 0ms}
+    })
+            == Wire{{0x05, 0x00},
+                    {0x06, 0x00},
+                    {0x07, 0x02},
+                    {0x08, 0x00},
+                    {0x01, 0x01},
+                    {0x02, 0x00},
+                    {0x04, 0x08}},
+          "the shortest ramps, period code 1");
+    check(send({
+            0,
+            0,
+            3
+    })
+            == Wire{{0x05, 0x00},
+                    {0x06, 0x00},
+                    {0x07, 0x02},
+                    {0x08, 0x00},
+                    {0x01, 0x00},
+                    {0x02, 0x00},
+                    {0x04, 0x04}},
+          "steady after flashing: the timers cleared, blue back to always on");
     kt.set<Chips::Ktd2026<>::Colour>({0, 0, 0});
     check(runUntil(
             kt,
