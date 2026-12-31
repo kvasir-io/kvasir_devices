@@ -108,4 +108,13 @@ MUTANTS = [
             'if(connection.used) { connection.lastProgress = now; }', 'connection.lastProgress = now;'),
     _mutant('octets are no progress with the handle held either',
             '            if(connection.used) { connection.lastProgress = now; }\n', ''),
+    # A peer that answers no window probe is the keepalive's: the probe's octet, past SND.NXT, is not data in flight.
+    {
+        'name': 'the octet of a window probe holds the keepalive back',
+        'file': 'src/kvasir/Net/Tcp.hpp',
+        'old': '''(!persisting(connection) && highestSent(connection) != connection.sndUna))''',
+        'new': '''highestSent(connection) != connection.sndUna)''',
+        'target': 'test_tcp_released_unread',
+        'command': ['{build}/net/test_tcp_released_unread'],
+    },
 ]

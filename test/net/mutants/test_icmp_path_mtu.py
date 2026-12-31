@@ -224,4 +224,22 @@ MUTANTS = [
         'target': 'test_icmp_path_mtu',
         'command': ['{build}/net/test_icmp_path_mtu'],
     },
+    # A timeout behind a rewind (testTheUserTimeoutCountsOverARewind): SND.NXT at SND.UNA with octets out.
+    {
+        'name': 'the user timeout takes SND.NXT for the end of what is in flight',
+        'file': 'src/kvasir/Net/Tcp.hpp',
+        'old': '''            bool const inFlight = highestSent(connection) != connection.sndUna;''',
+        'new': '''            bool const inFlight = connection.sndNxt != connection.sndUna;''',
+        'target': 'test_icmp_path_mtu',
+        'command': ['{build}/net/test_icmp_path_mtu'],
+    },
+    {
+        'name': 'the keepalive takes SND.NXT for the end of what is in flight',
+        'file': 'src/kvasir/Net/Tcp.hpp',
+        'old': '''
+               || (!persisting(connection) && highestSent(connection) != connection.sndUna))''',
+        'new': ''')''',
+        'target': 'test_icmp_path_mtu',
+        'command': ['{build}/net/test_icmp_path_mtu'],
+    },
 ]

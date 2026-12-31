@@ -2569,8 +2569,14 @@ private:
             // With data in flight the retransmission timer is the liveness
             // check, and a probe - an ACK for a byte already sent - draws a
             // duplicate ACK from a live peer; three probes used to trigger
-            // fast retransmit and halve cwnd with no loss at all.
-            if(connection.sndNxt != connection.sndUna) { return true; }
+            // fast retransmit and halve cwnd with no loss at all. In flight past a rewound SND.NXT too (highestSent);
+            // not the octet of a window probe, the one past SND.NXT while the window is shut (persisting): a peer
+            // that answers none of those is the keepalive's.
+            if(connection.sndNxt != connection.sndUna
+               || (!persisting(connection) && highestSent(connection) != connection.sndUna))
+            {
+                return true;
+            }
 
             // First probe after the idle time; each further probe one interval
             // later. Compared in the clock's own unit: chrono converts the
@@ -2614,7 +2620,11 @@ private:
         if constexpr(Traits::tcpUserTimeout.count() == 0) {
             return true;
         } else {
-            bool const inFlight = connection.sndNxt != connection.sndUna;
+            // By the highest octet sent, not by SND.NXT: a timeout after a path-MTU rewind sends from SND.UNA with
+            // SND.NXT left there, and until the peer acknowledges that, nothing moves it. Taken for nothing owed,
+            // each pass started the clock afresh, and only the retransmission limit ended the connection: nine
+            // minutes at a timeout of tcpRtoMax.
+            bool const inFlight = highestSent(connection) != connection.sndUna;
             bool const blocked  = connection.sndWnd == 0 && connection.tx.size() != 0;
             if(!inFlight && !blocked) {
                 // Nothing owed: the clock starts here. Left at the last acknowledgement, a quiet spell longer than

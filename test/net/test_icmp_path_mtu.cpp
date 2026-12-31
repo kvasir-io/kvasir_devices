@@ -638,6 +638,59 @@ void testAnAckInsideWhatARewindTookBackLeavesTheTimerOn() {
     check(c->sndUna == top && !c->rtoRunning, "all of it acknowledged: off");
 }
 
+// The user timeout (RFC 9293 section 3.8.3) goes by what is out as well. A report takes SND.NXT back to SND.UNA, and
+// the retransmission timer runs out before the next pass has sent anything from there: that sends the oldest segment,
+// which moves SND.MAX alone, and the window of one segment holds the rest until the peer acknowledges it. SND.NXT
+// stays at SND.UNA with octets out - read as "nothing in flight", every pass started the timeout's clock afresh, and
+// at a retransmission timeout of a minute a peer that had gone held the connection for the nine of the
+// retransmission limit; established, the keepalive took it for idle and gave it up after 50 s (fuzz_tcp's way out,
+// regression user_timeout_after_a_path_mtu_rewind).
+void testTheUserTimeoutCountsOverARewind(bool closing) {
+    Sender      sender;
+    auto* const c = sender.connection();
+    if(c == nullptr) {
+        check(false, "precondition: a connection");
+        return;
+    }
+    auto& stack = sender.link.stack;
+    // Only TCP's pass: the link's own watchdog would restart a link this quiet (LinkSilence.hpp). The next hop is known
+    // all along.
+    auto const pass = [&](std::chrono::milliseconds by) {
+        FuzzClock::advance(by);
+        stack.arp.insert(peerIp, peerMac, FuzzClock::now());
+        stack.tcp.service(FuzzClock::now());
+    };
+    // Everything of the constructor's data acknowledged, then 900 octets more - and our FIN.
+    for(int round = 0; round < 64 && !c->tx.empty(); ++round) {
+        auto ack = segment(peerPort, serverPort, 1001, c->sndNxt.value(), tcp_flag::ack, 65535);
+        sender.deliver(ack);
+        stack.tcp.service(FuzzClock::now());
+    }
+    std::vector<std::byte> const more(900, std::byte{0x67});
+    (void)c->send(std::span<std::byte const>{more});
+    if(closing) { c->close(); }
+    stack.tcp.service(FuzzClock::now());
+
+    auto const          start  = FuzzClock::now();   // owed from here on
+    Seq const           top    = c->sndNxt;
+    TcpState const      state  = closing ? TcpState::finWait1 : TcpState::established;
+    std::string const   where  = closing ? "FIN-WAIT-1: " : "ESTABLISHED: ";
+    std::uint32_t const before = stack.host.stats.tcpUserTimeouts;
+    c->rto                     = FuzzTraits::tcpRtoMax;
+    sender.report(IcmpOptions{.nextHopMtu = 576}, quotedDatagram(c->sndUna.value()));
+    pass(std::chrono::seconds{2});
+    check(c->state == state && c->retries == 1 && c->sndNxt == c->sndUna && seqLt(c->sndUna, top),
+          where + "precondition: a timeout after the rewind, SND.NXT at SND.UNA");
+    while(FuzzClock::now() - start < FuzzTraits::tcpUserTimeout - std::chrono::seconds{1}) {
+        pass(std::chrono::seconds{1});
+    }
+    check(c->state == state, where + "still open a second before the user timeout");
+    pass(std::chrono::seconds{1});
+    check(c->state == TcpState::closed && c->reason() == TcpCloseReason::userTimeout
+            && stack.host.stats.tcpUserTimeouts == before + 1U,
+          where + "closed by the user timeout as it is over");
+}
+
 // The segments of ours among a link's frames (IPv4, no IP options): sequence number, flags, payload length.
 struct Sent {
     std::uint32_t seq;
@@ -848,6 +901,8 @@ int main() {
         testATcpQuoteTheConnectionRefusesTeachesTheIpLayerNothing();
         testAnAckForDataSentBeforeTheRewindIsAccepted();
         testAnAckInsideWhatARewindTookBackLeavesTheTimerOn();
+        testTheUserTimeoutCountsOverARewind(false);
+        testTheUserTimeoutCountsOverARewind(true);
         testClosingSendsWhatARewindTookBack();
         testAReportInTheHandshakeTakesNothingBack(false);
         testAReportInTheHandshakeTakesNothingBack(true);

@@ -311,10 +311,11 @@ void invariants(Conn const& c) {
 }
 
 // RFC 9293 section 3.8.3, the user timeout: it counts from the last moment the watched connection owed the peer
-// nothing - established or CLOSE-WAIT, nothing in flight, nothing queued behind a shut window. A step that ends so
-// had its last service start the clock afresh (Tcp::withinUserTimeout); a close by the timeout sooner than the
-// timeout after it came early, a quiet spell before the data counted against the data. The close the step's
-// segment is excused for (conduct's `closedByATimer`) is judged here.
+// nothing - established or CLOSE-WAIT, nothing in flight (up to the highest octet sent, which a path-MTU report leaves
+// ahead of SND.NXT), nothing queued behind a shut window. A step that ends so had its last service start the clock
+// afresh (Tcp::withinUserTimeout); a close by the timeout sooner than the timeout after it came early, a quiet spell
+// before the data counted against the data. The close the step's segment is excused for (conduct's `closedByATimer`)
+// is judged here.
 struct OwedNothing {
     std::uint32_t                        iss{};
     std::optional<FuzzClock::time_point> at{};
@@ -326,8 +327,9 @@ struct OwedNothing {
             iss = c.iss.value();
             at.reset();
         }
-        bool const sending = c.state == TcpState::established || c.state == TcpState::closeWait;
-        if(sending && c.sndNxt == c.sndUna && !(c.sndWnd == 0 && c.tx.size() != 0)) { at = now; }
+        bool const sending  = c.state == TcpState::established || c.state == TcpState::closeWait;
+        bool const inFlight = c.sndNxt != c.sndUna || seqGt(c.sndMax, c.sndUna);
+        if(sending && !inFlight && !(c.sndWnd == 0 && c.tx.size() != 0)) { at = now; }
     }
 
     template<typename Conn>
