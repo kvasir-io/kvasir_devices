@@ -113,7 +113,8 @@ if [[ ! -f "${BUILD}/CMakeCache.txt" ]]; then
     [[ -f "${ROOT}/../Kvasir_SDK/cmake/kvasir_sdk_targets.cmake" ]] &&
         sdk=(-DKVASIR_ROOT="$(cd "${ROOT}/../Kvasir_SDK" && pwd)")
     cmake -S "${ROOT}/test" -B "${BUILD}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O3 \
-        -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "${sdk[@]}" >/dev/null || exit 1
+        -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_COMPILE_WARNING_AS_ERROR=ON "${sdk[@]}" >/dev/null || exit 1
 fi
 cmake --build "${BUILD}" -j"${JOBS}" --target "${targets[@]}" || exit 1
 
