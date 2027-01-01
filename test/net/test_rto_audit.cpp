@@ -198,6 +198,7 @@ struct Station {
         std::uint8_t  retries{0};
         std::uint16_t localPort{};
         std::uint16_t remotePort{};
+        int           remoteIp{};
         Answered      answeredAt{};
     };
 
@@ -989,6 +990,220 @@ void silencedByTheConnectionBefore() {
           "the second answered: explains it, the station resets the old connection only now");
 }
 
+// The station's SYN-ACK arrives at 11 ms, and the peer's answer at 12 ms, from which its limit of challenge ACKs
+// counts, is lost. The SYN-ACK comes once more at `again`; the peer, established, owes that one a challenge ACK (RFC
+// 9293 section 3.10.7.4, fourth) and holds it back (RFC 5961 section 7). The timer runs out a second later, nothing
+// lost since: whether the audit calls that timeout unexplained.
+struct RepeatedSynAck {
+    std::chrono::milliseconds                again{16};
+    std::optional<std::chrono::milliseconds> lostAt{12};   // an answer of the peer's
+    bool acknowledges{true};                               // and it acknowledges the SYN-ACK
+    bool counted{true};   // the peer held its answer to the second copy back
+    bool third{false};    // one more copy after it, its answer not held back
+    bool ofOctets{
+      false};   // the station waits for 100 octets behind its SYN, sent before the second copy
+};
+
+[[nodiscard]] bool unexplainedSynAck(RepeatedSynAck const& how) {
+    NetSim::RtoAudit audit{stationPort};
+    Station          station;
+    Station          peer;
+    QuietWire        wire;
+    auto const       synAck
+      = frame({.fromStation = true, .flags = synFlag | ackFlag, .seq = stationIss, .ack = rcvWup});
+    auto const answer
+      = frame({.seq = rcvWup, .ack = how.acknowledges ? stationIss + 1 + 100 : stationIss});
+    auto const copy = [&](TimePoint at) {
+        audit.offered(stationPort, synAck, at - 1ms);
+        audit.delivered(stationPort, synAck, at);
+    };
+    auto& whole = station.tcp.conns[0];
+    auto& half  = station.tcp.backlog.entries[0];
+    whole.state = how.ofOctets ? Kvasir::Net::TcpState::established : Kvasir::Net::TcpState::closed;
+    half.active = !how.ofOctets;
+    half.iss    = {stationIss};
+    half.localPort  = stationTcp;
+    half.remotePort = peerTcp;
+    audit.pass(station, peer, wire, TimePoint{5ms});
+    copy(TimePoint{11ms});
+
+    auto& connection                 = peer.tcp.conns[0];
+    connection.localPort             = peerTcp;
+    connection.remotePort            = stationTcp;
+    connection.outOfWindowAckAt.last = TimePoint{12ms};
+    audit.offered(peerPort, answer, TimePoint{12ms});
+    if(how.lostAt) {
+        wire.entries.push_back({.at      = TimePoint{*how.lostAt},
+                                .port    = peerPort,
+                                .fate    = QuietWire::Fate::lost,
+                                .segment = WireCheck::FlowCheck::read(answer)});
+    }
+    audit.pass(station, peer, wire, TimePoint{13ms});
+
+    TimePoint const again{how.again};
+    if(how.ofOctets) {
+        audit.offered(
+          stationPort,
+          frame({.fromStation = true, .seq = stationIss + 1, .ack = rcvWup, .length = 100}),
+          again - 2ms);
+    }
+    copy(again);
+    // Another connection's answer, given lately: the limit may hold back (answersGiven), only not this one's.
+    peer.tcp.backlog.entries[0].answeredAt = {again - 2ms};
+    audit.pass(station, peer, wire, again);
+    if(how.counted) { ++peer.host.stats.tcpChallengeAcksSkipped; }
+    audit.pass(station, peer, wire, again + 1ms);
+    if(how.third) {
+        copy(again + 4ms);
+        audit.pass(station, peer, wire, again + 5ms);
+    }
+    (how.ofOctets ? whole.retries : half.retries) = 1;
+    audit.pass(station, peer, wire, again + 1s);
+    if(audit.timeouts() != 1) {
+        check(false, "the audit counts the one timeout");
+        return false;
+    }
+    return audit.finding().has_value();
+}
+
+void repeatedSynAckHeldBack() {
+    std::printf("a SYN-ACK come again whose answer the limit held back (RFC 5961 section 7)\n");
+    check(!unexplainedSynAck({}), "the answer the limit counts from was lost: explains it");
+    check(unexplainedSynAck({.lostAt = std::nullopt}), "it was not lost: explains nothing");
+    check(unexplainedSynAck({.lostAt = 11ms}),
+          "one before it was lost, and it was not: explains nothing");
+    check(unexplainedSynAck({.acknowledges = false}),
+          "the one lost acknowledges nothing of the SYN-ACK: explains nothing");
+    check(unexplainedSynAck({.counted = false}), "the peer held no answer back: explains nothing");
+    check(!unexplainedSynAck({.again = 511ms}), "held back 499 ms after its answer: explains it");
+    check(unexplainedSynAck({.again = 512ms}),
+          "held back 500 ms after its answer, when one was owed: explains nothing");
+    check(unexplainedSynAck({.third = true}),
+          "the SYN-ACK came once more, and no answer to that one was held back: explains nothing");
+    check(unexplainedSynAck({.ofOctets = true}),
+          "the station waits for octets behind its SYN: explains nothing");
+}
+
+// The station resolves its peer's address from 5 ms on, for another connection; the question at `lostAt` is lost. A
+// handshake begins at 20 ms, its SYN-ACK waits behind that resolution, leaves as it ends at 1000 ms and arrives; its
+// timer, a second from 20 ms on, runs out at 1020 ms, nothing lost since the handshake began. Whether the audit calls
+// that timeout unexplained.
+struct ParkedSynAck {
+    std::optional<std::chrono::milliseconds> lostAt{6};
+    std::optional<std::chrono::milliseconds>
+                              pausedAt{};   // no frame waits for an address in this pass
+    std::chrono::milliseconds endedAt{1000};
+    std::optional<std::chrono::milliseconds> again{};   // the SYN-ACK once more
+};
+
+[[nodiscard]] bool unexplainedParked(ParkedSynAck const& how) {
+    NetSim::RtoAudit audit{stationPort};
+    Station          station;
+    Station          peer;
+    QuietWire        wire;
+    auto const       synAck
+      = frame({.fromStation = true, .flags = synFlag | ackFlag, .seq = stationIss, .ack = rcvWup});
+    auto& other      = station.tcp.conns[0];
+    other.state      = Kvasir::Net::TcpState::synSent;
+    other.remotePort = peerTcp + 1;
+    auto& half       = station.tcp.backlog.entries[0];
+    half.iss         = {stationIss};
+    half.localPort   = stationTcp;
+    half.remotePort  = peerTcp;
+    if(how.lostAt) {
+        wire.entries.push_back(
+          {.at = TimePoint{*how.lostAt}, .port = stationPort, .fate = QuietWire::Fate::lost});
+    }
+    for(auto at = 1ms; at <= 1020ms; at += 1ms) {
+        TimePoint const now{at};
+        half.active       = at >= 20ms;
+        station.l3.parked = at >= 5ms && at < how.endedAt && how.pausedAt != at;
+        if(at == 1000ms || how.again == at) {
+            audit.offered(stationPort, synAck, now);
+            audit.delivered(stationPort, synAck, now);
+        }
+        if(at == 1020ms) { half.retries = 1; }
+        audit.pass(station, peer, wire, now);
+    }
+    if(audit.timeouts() != 1) {
+        check(false, "the audit counts the one timeout");
+        return false;
+    }
+    return audit.finding().has_value();
+}
+
+void synAckParkedBehindAnEarlierResolution() {
+    std::printf("a SYN-ACK that waited behind a resolution begun for another connection\n");
+    check(!unexplainedParked({}), "the question lost before the handshake began: explains it");
+    check(!unexplainedParked({.lostAt = 5ms}), "the first question of the resolution: explains it");
+    check(unexplainedParked({.lostAt = std::nullopt}), "nothing lost: explains nothing");
+    check(unexplainedParked({.lostAt = 3ms}),
+          "a frame lost before the resolution began: explains nothing");
+    check(unexplainedParked({.pausedAt = 10ms}),
+          "one lost in a resolution that had ended before: explains nothing");
+    check(unexplainedParked({.endedAt = 900ms}),
+          "the resolution ended long before the SYN-ACK left: explains nothing");
+    check(unexplainedParked({.again = 1010ms}),
+          "the SYN-ACK went again since, waiting for nothing: explains nothing");
+}
+
+// The station's 100 octets arrive at 11 ms. The peer no longer has the station's address: its acknowledgement waits from
+// `from` to `until`, and its question at `lostAt` is lost. The station's timer runs out at 300 ms, the octets go again
+// and arrive, and it runs out at 900 ms once more, nothing lost since the first. Whether the audit calls the second
+// timeout unexplained.
+struct ParkedAnswer {
+    std::optional<std::chrono::milliseconds> lostAt{20};
+    std::chrono::milliseconds                from{20};
+    std::chrono::milliseconds                until{1000};
+};
+
+[[nodiscard]] bool unexplainedBehindThePeer(ParkedAnswer const& how) {
+    NetSim::RtoAudit audit{stationPort};
+    Station          station;
+    Station          peer;
+    QuietWire        wire;
+    auto const       data
+      = frame({.fromStation = true, .seq = stationIss + 1, .ack = rcvWup, .length = 100});
+    peer.tcp.conns[0].localPort  = peerTcp;
+    peer.tcp.conns[0].remotePort = stationTcp;
+    // The first timeout: a loss of its own.
+    wire.entries.push_back({.at      = TimePoint{10ms},
+                            .port    = stationPort,
+                            .fate    = QuietWire::Fate::lost,
+                            .segment = WireCheck::FlowCheck::read(data)});
+    if(how.lostAt) {
+        wire.entries.push_back(
+          {.at = TimePoint{*how.lostAt}, .port = peerPort, .fate = QuietWire::Fate::lost});
+    }
+    for(auto at = 1ms; at <= 900ms; at += 1ms) {
+        TimePoint const now{at};
+        peer.l3.parked = at >= how.from && at < how.until;
+        if(at == 300ms || at == 900ms) { ++station.tcp.conns[0].retries; }
+        audit.pass(station, peer, wire, now);
+        if(at == 10ms || at == 300ms) {
+            audit.offered(stationPort, data, now);
+            audit.delivered(stationPort, data, now + 1ms);
+        }
+    }
+    if(audit.timeouts() != 2) {
+        check(false, "the audit counts both timeouts");
+        return false;
+    }
+    return audit.finding().has_value();
+}
+
+void answerParkedAtThePeer() {
+    std::printf("an acknowledgement that waits at the peer for the station's address\n");
+    check(!unexplainedBehindThePeer({}), "its question lost before the last timeout: explains it");
+    check(unexplainedBehindThePeer({.lostAt = std::nullopt}), "nothing lost: explains nothing");
+    check(unexplainedBehindThePeer({.lostAt = 15ms}),
+          "a frame lost before that resolution began: explains nothing");
+    check(unexplainedBehindThePeer({.until = 250ms}),
+          "the resolution ended before the octets went again: explains nothing");
+    check(!unexplainedBehindThePeer({.until = 700ms}),
+          "it ended after they went again: explains it");
+}
+
 void synAtTheConnectionBefore() {
     using Loss = OldConnection::Loss;
     std::printf("a SYN that meets the connection before it (RFC 9293 section 3.5.1, figure 9)\n");
@@ -1492,6 +1707,9 @@ int main() {
     discardedForTheirAcknowledgement();
     synAtTheConnectionBefore();
     silencedByTheConnectionBefore();
+    repeatedSynAckHeldBack();
+    synAckParkedBehindAnEarlierResolution();
+    answerParkedAtThePeer();
     heldBackBehindAnAnswer();
     stalledAtAnEnd();
     sentToNobody();

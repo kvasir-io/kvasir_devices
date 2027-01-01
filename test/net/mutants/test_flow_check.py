@@ -437,4 +437,12 @@ MUTANTS += [
           '''        frames_.erase(frames_.begin(), std::next(found));
         passDropped();''',
           '''        frames_.erase(frames_.begin(), std::next(found));'''),
+    _flow('resolution: an answer given up with it is owed still',
+          '''            if(!resolving(key)) { continue; }
+            connection.owed.reset();''',
+          '''            if(!resolving(key)) { continue; }'''),
+    _flow('resolution: one given up excuses what is owed to every address',
+          '''            if(!resolving(key)) { continue; }
+            connection.owed.reset();''',
+          '''            connection.owed.reset();'''),
 ]

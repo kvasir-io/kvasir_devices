@@ -155,6 +155,13 @@ public:
             flow_.flows.excuse();
             dropped_ = dropped;
         }
+        // An answer among the frames that waited for the peer's hardware address went with them (FlowCheck::gaveUp).
+        auto const unresolved
+          = std::uint64_t{stats.neighborResolutionFailed} + stats.neighborParkedDropped;
+        if(unresolved != unresolved_) {
+            flow_.flows.gaveUp();
+            unresolved_ = unresolved;
+        }
         flow_.flows.checkpoint();
         if(auto const rule = flow_.flows.overdue(flowTime())) { finding_ = std::string{*rule}; }
         flow_.passed(std::is_same_v<LinkIo, Io>);
@@ -361,6 +368,7 @@ private:
                                    }
     };
     std::uint64_t                           dropped_{0};
+    std::uint64_t                           unresolved_{0};
     std::optional<WireCheck::NeighborCheck> neighbors_{};
     std::vector<Reported>                   reported_{};
 };

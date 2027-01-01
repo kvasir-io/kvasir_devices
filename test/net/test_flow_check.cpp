@@ -1439,6 +1439,37 @@ void testAnAnswerWaitsForTheAddress() {
                     + named(talk.found));
         }
         {
+            // No answer to any question: the resolution failed and the packets that waited are gone (RFC 4861
+            // section 7.2.2). What is given after that is owed an answer as before.
+            Talk talk;
+            repeat(talk);
+            talk.neighbor(question, true);
+            talk.after(3s);
+            talk.flows.gaveUp();
+            talk.after(1s);
+            talk.neighbor(answer, false);
+            talk.after(200ms);
+            talk.ask();
+            check(talk.clean(),
+                  family + "the resolution given up, the answer with it, another one later: clean"
+                    + named(talk.found));
+            talk.them({.flags = ack | psh, .seq = theirs, .ackNumber = ours, .length = 100});
+            talk.after(200ms);
+            talk.ask();
+            check(says(talk.found, FlowCheck::ackNotAtOnce),
+                  family + "the next repeat unanswered: refused" + named(talk.found));
+        }
+        {
+            Talk talk;
+            repeat(talk);
+            talk.flows.gaveUp();
+            talk.after(200ms);
+            talk.ask();
+            check(says(talk.found, FlowCheck::ackNotAtOnce),
+                  family + "a resolution given up, none of the peer's address: refused"
+                    + named(talk.found));
+        }
+        {
             Talk talk;
             repeat(talk);
             talk.after(200ms);

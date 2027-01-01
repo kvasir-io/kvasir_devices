@@ -264,8 +264,8 @@ _DISCARDED = '''                    return one.at >= since && waiting.una - one.
 
 MUTANTS += [
     _audit('octets the peer discarded explain nothing',
-           '            bool const unexplained = !stalled && !threwAway && !met\n',
-           '            bool const unexplained = !stalled && !(threwAway && false) && !met\n'),
+           '            bool const unexplained = !stalled && !threwAway && !met && !silenced\n',
+           '            bool const unexplained = !stalled && !(threwAway && false) && !met && !silenced\n'),
     _audit('any octets behind the furthest acknowledgement read are discarded',
            _BEHIND, '''after(*window.reached, segment.ack)'''),
     _audit('one window behind is discarded', _BEHIND,
@@ -278,8 +278,8 @@ MUTANTS += [
 '''),
     # A SYN that meets the connection before it on the ports (RtoAudit::metTheOld; RFC 9293 section 3.5.1).
     _audit('a SYN that met the connection before explains nothing',
-           '            bool const unexplained = !stalled && !threwAway && !met\n',
-           '            bool const unexplained = !stalled && !threwAway && !(met && false)\n'),
+           '            bool const unexplained = !stalled && !threwAway && !met && !silenced\n',
+           '            bool const unexplained = !stalled && !threwAway && !(met && false) && !silenced\n'),
     _audit('the loss of the last acknowledgement before explains every timeout of the SYN',
            '''          = std::ranges::none_of(old.heard, [&](Refused const& one) { return one.at < since; });''',
            '''          = true || std::ranges::none_of(old.heard, [&](Refused const& one) {
@@ -300,12 +300,14 @@ MUTANTS += [
            '''|| std::ranges::any_of(old.silenced, silencedNow)''',
            '''|| (false && std::ranges::any_of(old.silenced, silencedNow))'''),
     _audit("a peer may hold its answers back for ever",
-           '''one.refused.at - last->second >= Peer::Traits::tcpOutOfWindowAckInterval''',
-           '''(false && one.refused.at - last->second >= Peer::Traits::tcpOutOfWindowAckInterval)'''),
+           '''one.refused.at - last->second
+                             >= Peer::Traits::tcpOutOfWindowAckInterval''',
+           '''(false && one.refused.at - last->second
+                             >= Peer::Traits::tcpOutOfWindowAckInterval)'''),
     _audit("a peer may hold back the first answer there is",
-           '''                && (last == limitedAt_.end()
-                    || one''', '''                && (last != limitedAt_.end()
-                    && one'''),
+           '''                    && (last == limitedAt_.end()
+                        || one''', '''                    && (last != limitedAt_.end()
+                        && one'''),
     _audit("a SYN no answer came to was held back, counted or not",
            '''        settle(met_, peer.host.stats.tcpChallengeAcksSkipped, silenced_, at);
 ''', '''        settle(met_, met_.counted + 1, silenced_, at);
@@ -357,4 +359,46 @@ MUTANTS += [
     _audit("an answer of the connection before is not one",
            '        if(own.opening && segment.ack != *own.opening + 1U) {\n',
            '        if(false) {\n'),
+    # A SYN-ACK come again whose answer the peer's limit held back (RtoAudit::answerSilenced).
+    _audit('an answer to a SYN-ACK held back explains nothing', '&& !met && !silenced\n',
+           '&& !met && !(silenced && false)\n'),
+    _audit('a SYN-ACK no answer came to was held back, counted or not',
+           'settle(repeated_, peer.host.stats.tcpChallengeAcksSkipped, unanswered_, at);',
+           'settle(repeated_, repeated_.counted + 1, unanswered_, at);'),
+    _audit('a peer may hold its answer to a SYN-ACK back for ever',
+           'for(auto* waiting : {&met_.waiting, &repeated_.waiting}) {',
+           'for(auto* waiting : {&met_.waiting}) {'),
+    _audit('an answer held back explains the timeout of a later sending',
+           'return one.at >= since && one.segment.seq == waiting.una',
+           'return one.segment.seq == waiting.una'),
+    _audit("an answer to a SYN-ACK held back explains a timeout of the octets behind it",
+           'return one.at >= since && one.segment.seq == waiting.una', 'return one.at >= since'),
+    _audit('any answer lost before is the one the limit counts from',
+           '&& acknowledgesPast(*entry.segment, waiting.una) && at >= last->second;',
+           '&& acknowledgesPast(*entry.segment, waiting.una) && at <= one.at;'),
+    _audit('any segment of the peer lost explains the silence',
+           '&& acknowledgesPast(*entry.segment, waiting.una) && at >= last->second;',
+           '&& at >= last->second;'),
+    # A sending, or the peer's answer, parked behind a resolution with a loss (RtoAudit::parkedBehindLoss).
+    _audit('a wait behind a resolution with a loss explains nothing',
+           '&& !parkedBehindLoss(waiting, wire, since)\n', '\n'),
+    _audit('a wait behind a resolution explains the timeout, lost or not',
+           '''return !entry.segment && entry.fate != Fate::duplicated
+                    && entry.fate != Fate::reordered && at >= began;''',
+           'return at >= began - began;'),
+    _audit('any frame without TCP lost before explains a wait',
+           '&& entry.fate != Fate::reordered && at >= began;',
+           '&& entry.fate != Fate::reordered && at >= began - began;'),
+    _audit('the first question of a resolution is not its own',
+           'known.since = lastPass_;', 'known.since = lastPass_ + Time{1001};'),
+    _audit('a resolution goes on through a pass nobody waited in',
+           '            known.since.reset();\n', ''),
+    _audit('a wait that ended long before explains the sending',
+           '&& since <= ours->second.left && lostSince', '&& lostSince'),
+    _audit("the peer's answer that waits for an address explains nothing",
+           'return theirs != peerResolutions_.waited.end() && theirs->second.until >= since',
+           'return false && theirs->second.until >= since'),
+    _audit("an answer of the peer's that waited before the octets went again explains the timeout",
+           'return theirs != peerResolutions_.waited.end() && theirs->second.until >= since',
+           'return theirs != peerResolutions_.waited.end()'),
 ]

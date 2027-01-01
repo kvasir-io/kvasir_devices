@@ -13,7 +13,11 @@
 //   * a segment of the peer's on the connection that acknowledged past SND.UNA, reported data past it in a SACK
 //     block (a duplicate acknowledgement: the next step of a recovery, F-RTO's verdict, RFC 5682 section 3.1 step 3,
 //     waits for it), or reset it, gone the same way - the station never heard of it; or
-//   * a frame without TCP gone so (address resolution: what was parked behind it waited for it).
+//   * a frame without TCP gone so (address resolution: what was parked behind it waited for it). The resolution may
+//     have begun for another connection, and the frame been lost, before this one was there: a first sending parked
+//     behind it leaves as it ends, its timer running since it was built. Explained where that sending is SND.UNA's
+//     last, and the frame was lost in that same resolution (parkedBehindLoss). So may the peer's, which its answer
+//     waits behind, and the loss be one that an earlier timeout found: as long as that resolution goes on.
 //
 // Two more things the station waits for that are not SND.UNA's octet or its acknowledgement:
 //
@@ -68,6 +72,12 @@
 //     held back, and the segment that acknowledged all it numbers was lost or late: until an answer was heard.
 //     After that where the reset that answered it was lost, or the peer would not hold the connection still
 //     (metTheOld). Another copy of either that arrived before the SYN did had ended it: nothing is explained then.
+//   * a SYN-ACK of the station's that came again, to a peer that had taken the first: it owes that one a challenge ACK
+//     (RFC 9293 section 3.10.7.4, fourth; RFC 5961 section 4), and its limit held it back behind one it had given
+//     (section 7) - which was lost. The loss lies before the SYN-ACK's last sending, and no later answer is due until
+//     the peer has something to send. Explained where the peer counted an answer held back in the step that read the
+//     SYN-ACK in, and its acknowledgement of the SYN-ACK was lost since the answer the limit counts from
+//     (answerSilenced).
 //
 // A frame only doubled or held back for others to overtake explains nothing by itself: both arrive. Nor does a loss
 // on another connection, one before SND.UNA was sent again - the repair it was sent for -, or one an earlier timeout
@@ -180,13 +190,20 @@ public:
         settle(tooOld_, peer.host.stats.tcpBadAckDropped, discarded_, at);
         answersGiven(peer, at);
         // Held back only within the interval after the connection's last answer of that kind: one later was owed.
-        std::erase_if(met_.waiting, [&](Beyond const& one) {
-            auto const last = limitedAt_.find(one.connection);
-            return one.refused.at < at
-                && (last == limitedAt_.end()
-                    || one.refused.at - last->second >= Peer::Traits::tcpOutOfWindowAckInterval);
-        });
+        for(auto* waiting : {&met_.waiting, &repeated_.waiting}) {
+            std::erase_if(*waiting, [&](Beyond const& one) {
+                auto const last = limitedAt_.find(one.connection);
+                return one.refused.at < at
+                    && (last == limitedAt_.end()
+                        || one.refused.at - last->second
+                             >= Peer::Traits::tcpOutOfWindowAckInterval);
+            });
+        }
         settle(met_, peer.host.stats.tcpChallengeAcksSkipped, silenced_, at);
+        settle(repeated_, peer.host.stats.tcpChallengeAcksSkipped, unanswered_, at);
+        resolution(peerResolutions_, peer, at, [](auto const& one) {
+            return key(one.remotePort, one.localPort);
+        });
         passBeside(stack, stallsOf(peer), wire, now);
     }
 
@@ -201,6 +218,9 @@ public:
         if(finding_) { return; }
         auto const at = std::chrono::duration_cast<Time>(now.time_since_epoch());
         beyondEdge(stack, at);
+        resolution(ourResolutions_, stack, at, [](auto const& one) {
+            return key(one.localPort, one.remotePort);
+        });
         auto const stalls = stallsOf(stack) + peerStalls;
         if(stalls != stalls_) {
             stalls_    = stalls;
@@ -314,6 +334,12 @@ private:
             met_.waiting.push_back({
               .connection = connection,
               .refused    = {.segment = answer, .at = at}
+            });
+        }
+        if(segment.syn && segment.ackFlag) {
+            repeated_.waiting.push_back({
+              .connection = connection,
+              .refused    = {.segment = segment, .at = at}
             });
         }
         if(!segment.ackFlag || segment.rst) { return; }
@@ -656,6 +682,107 @@ private:
             || std::ranges::any_of(old.heard, resetLost);
     }
 
+    // Whether the station's SYN-ACK arrived since `since` at a peer whose limit held the answer back, and an
+    // acknowledgement of it by the peer was lost: the answer the limit counts from, or one since.
+    template<typename Wire>
+    [[nodiscard]] bool answerSilenced(Waiting const&           waiting,
+                                      Wire const&              wire,
+                                      std::span<Refused const> unanswered,
+                                      Time                     since) const {
+        using Fate      = typename Wire::Fate;
+        auto const last = limitedAt_.find(key(waiting.localPort, waiting.remotePort));
+        if(last == limitedAt_.end()) { return false; }
+        return std::ranges::any_of(unanswered, [&](Refused const& one) {
+            return one.at >= since && one.segment.seq == waiting.una
+                && std::ranges::any_of(wire.ledger(), [&](auto const& entry) {
+                       auto const at
+                         = std::chrono::duration_cast<Time>(entry.at.time_since_epoch());
+                       return entry.port != port_ && entry.fate != Fate::duplicated
+                           && entry.fate != Fate::reordered && entry.segment
+                           && entry.segment->sourcePort == waiting.remotePort
+                           && entry.segment->destinationPort == waiting.localPort
+                           && acknowledgesPast(*entry.segment, waiting.una) && at >= last->second;
+                   });
+        });
+    }
+
+    // The last resolution a connection waited behind: where it began, the last pass it waited in, and the one after.
+    struct Parked {
+        Time began{};
+        Time until{};
+        Time left{};
+    };
+
+    // One end's resolutions of the other's address: where the one under way began - with the first of the passes
+    // without a gap in which a connection of its waits for its next hop's address; its first question may have left
+    // since the pass before -, and the last one each connection waited behind, by the station's ports.
+    struct Resolutions {
+        std::optional<Time>             since{};
+        std::map<std::uint32_t, Parked> waited{};
+    };
+
+    // `ports`: the key of a connection or handshake of `stack`.
+    template<typename Stack,
+             typename Ports>
+    void resolution(Resolutions& known,
+                    Stack const& stack,
+                    Time         at,
+                    Ports        ports) {
+        auto const waits = [&](auto const& one, bool live) {
+            return live && stack.l3.waitsForNeighbour(one.remoteIp);
+        };
+        auto const each = [&](auto const& what) {
+            for(auto const& one : stack.tcp.conns) {
+                what(one, one.state != Kvasir::Net::TcpState::closed);
+            }
+            for(auto const& one : stack.tcp.backlog.entries) { what(one, one.active); }
+        };
+        bool asking = false;
+        each([&](auto const& one, bool live) { asking = asking || waits(one, live); });
+        if(!asking) {
+            known.since.reset();
+        } else if(!known.since) {
+            known.since = lastPass_;
+        }
+        each([&](auto const& one, bool live) {
+            if(!live) { return; }
+            if(waits(one, live)) {
+                known.waited[ports(one)]
+                  = {.began = *known.since, .until = at, .left = Time::max()};
+            } else if(auto const last = known.waited.find(ports(one));
+                      last != known.waited.end() && last->second.left == Time::max())
+            {
+                last->second.left = at;
+            }
+        });
+    }
+
+    // Whether what the timeout waited for since `since` waited behind a resolution in which a frame without TCP was
+    // lost: the station's sending then, which left as the resolution ended, or the peer's answer to it.
+    template<typename Wire>
+    [[nodiscard]] bool parkedBehindLoss(Waiting const& waiting,
+                                        Wire const&    wire,
+                                        Time           since) const {
+        using Fate           = typename Wire::Fate;
+        auto const lostSince = [&](Time began) {
+            return std::ranges::any_of(wire.ledger(), [&](auto const& entry) {
+                auto const at = std::chrono::duration_cast<Time>(entry.at.time_since_epoch());
+                return !entry.segment && entry.fate != Fate::duplicated
+                    && entry.fate != Fate::reordered && at >= began;
+            });
+        };
+        auto const ports = key(waiting.localPort, waiting.remotePort);
+        auto const ours  = ourResolutions_.waited.find(ports);
+        if(ours != ourResolutions_.waited.end() && since >= ours->second.until
+           && since <= ours->second.left && lostSince(ours->second.began))
+        {
+            return true;
+        }
+        auto const theirs = peerResolutions_.waited.find(ports);
+        return theirs != peerResolutions_.waited.end() && theirs->second.until >= since
+            && lostSince(theirs->second.began);
+    }
+
     struct Slot {
         bool          live{false};
         std::uint32_t iss{};
@@ -705,6 +832,7 @@ private:
                                   &old_[connection],
                                   &overtaken_[connection],
                                   &silenced_[connection],
+                                  &unanswered_[connection],
                                   &resetsSent_[connection],
                                   &resets_[connection]})
             {
@@ -763,7 +891,9 @@ private:
                                                 .window     = windows_[connection]},
                                                since,
                                                slot.previous);
-            bool const unexplained = !stalled && !threwAway && !met
+            bool const silenced    = answerSilenced(waiting, wire, unanswered_[connection], since);
+            bool const unexplained = !stalled && !threwAway && !met && !silenced
+                                  && !parkedBehindLoss(waiting, wire, since)
                                   && !explained(waiting, port_, wire, since, refused, slot.probing);
             // The peer sits on an acknowledgement of the connection: that may be all the timer waited for.
             bool const held = peerHoldsAck_ && peerHoldsAck_(waiting.localPort, waiting.remotePort);
@@ -782,7 +912,7 @@ private:
             slot.since    = at;
             slot.spurious = spurious_;
             // What arrived before the losses the last timeout answered is no one's any more.
-            for(auto* arrivals : {&refused, &discarded_[connection]}) {
+            for(auto* arrivals : {&refused, &discarded_[connection], &unanswered_[connection]}) {
                 std::erase_if(*arrivals, [&](Refused const& one) { return one.at < window; });
             }
         }
@@ -837,11 +967,17 @@ private:
     // The station's SYNs that arrived, as the answers of a connection before (Window::before): waiting to be known held
     // back, by the peer's tcp_challenge_acks_skipped, and known; and when each connection of the peer's last gave an
     // answer that its limit counts.
-    Unsettled                     met_{};
-    Arrivals                      silenced_{};
+    Unsettled met_{};
+    Arrivals  silenced_{};
+    // Its SYN-ACKs that arrived: waiting to be known held back, by the same count, and known (answerSilenced).
+    Unsettled                     repeated_{};
+    Arrivals                      unanswered_{};
     std::map<std::uint32_t, Time> limitedAt_{};
     // The answer of each that was given while a frame waited for its next hop's address.
     std::map<std::uint32_t, Time> parkedAt_{};
+    // Of the peer's address by the station, and of the station's by the peer (parkedBehindLoss).
+    Resolutions ourResolutions_{};
+    Resolutions peerResolutions_{};
     // The last of any of the peer's; and when an acknowledgement alone of the peer's left it last.
     std::optional<Time>           limitAt_{};
     std::map<std::uint32_t, Time> answeredAt_{};

@@ -67,7 +67,8 @@
 // the packet until its question is answered (RFC 1122 section 2.3.2.2, "transmit the saved packet when the address
 // has been resolved"; RFC 4861 section 7.2.2; Linux: net/core/neighbour.c, __neigh_event_send queues it in
 // NUD_INCOMPLETE and __neigh_update sends it). An answer owed to an address the station is resolving waits with it,
-// and is owed by Bounds::immediateAck after the resolution ends at the latest (Resolving, below).
+// and is owed by Bounds::immediateAck after the resolution ends at the latest (Resolving, below);
+// one given up with the resolution is owed no longer (gaveUp).
 //
 // Like WireCheck and OptionCheck it is written from the RFCs and includes no header of the stack. A frame the station
 // was given is believed only when its checksums are right and it is addressed to the station's hardware address (the
@@ -198,6 +199,19 @@ public:
     void excuse() {
         for(auto& [key, connection] : connections_) {
             connection.owed = connection.owedAtCheckpoint;
+        }
+        findNextDeadline();
+    }
+
+    // The station gave up frames that waited for a hardware address, its questions unanswered (a counter of its moved):
+    // "If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT solicitations, address resolution has
+    // failed", the packets queued are not sent (RFC 4861 section 7.2.2; Linux: neigh_invalidate purges arp_queue).
+    // What was owed to an address it is resolving may have been among them, and an acknowledgement is not sent again.
+    void gaveUp() {
+        for(auto& [key, connection] : connections_) {
+            if(!resolving(key)) { continue; }
+            connection.owed.reset();
+            connection.owedAtCheckpoint.reset();
         }
         findNextDeadline();
     }
