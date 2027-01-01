@@ -4093,6 +4093,9 @@ private:
 
         bool const shutBefore = connection.sndWnd == 0;
         processAcknowledgement(connection, segment, now);
+        // LAST-ACK: "If our FIN is now acknowledged, delete the TCB, enter the CLOSED state, and return" (RFC 9293
+        // section 3.10.7.4, fifth). A repeat in the same segment was answered from the closed slot.
+        if(connection.state == TcpState::closed) { return; }
         // "or if new data is received after CLOSE is called": the other half of section 3.6.1's SHLD-3 (release). Octets
         // past RCV.NXT, the one of a zero-window probe among them; a FIN alone is none, nor what came before. The peer
         // has the whole answer and our FIN in FIN-WAIT-2; until then what arrives is taken and not kept

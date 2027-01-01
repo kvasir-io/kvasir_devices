@@ -1796,6 +1796,49 @@ void testASecondFinIsNotTaken() {
           "data and a FIN past the end: not taken, one segment counted once");
 }
 
+// The acknowledgement of our FIN in LAST-ACK, in a segment that also repeats what the peer sent: "If our FIN is now
+// acknowledged, delete the TCB, enter the CLOSED state, and return" (RFC 9293 section 3.10.7.4, fifth). Nothing of it is
+// read any further, and a connection that is gone answers nothing: the peer heard our acknowledgement of its FIN with
+// our own. The repeat was answered from the closed slot, and the frame could take the place of the connection's last
+// acknowledgement in the staging ring (fuzz_tcp_staging).
+void testTheAcknowledgementOfOurFinInLastAckEndsTheSegment() {
+    std::printf("the acknowledgement of our FIN in LAST-ACK, with a repeat\n");
+    for(bool const withFin : {false, true}) {
+        Board      board;
+        auto*      c    = board.accepted();
+        auto const data = bytes(100);
+        auto       last = segment(peerPort,
+                                  listening,
+                                  1001,
+                                  c->sndNxt.value(),
+                                  tcp_flag::ack | tcp_flag::fin | tcp_flag::psh,
+                                  65535,
+                                  data);
+        deliver(board.stack(), last);
+        c->close();
+        board.tick(600ms);
+        check(c->state == TcpState::lastAck && asPeerCounts(c->rcvNxt) == 1102,
+              "precondition: both FINs are out, and ours is not acknowledged");
+
+        auto const before     = board.counted();
+        auto const sentBefore = board.link.transmitted;
+        auto       repeat     = segment(peerPort,
+                                        listening,
+                                        withFin ? 1001 : 1002,
+                                        c->sndNxt.value(),
+                                        withFin ? dataFlags | tcp_flag::fin : dataFlags,
+                                        65535,
+                                        data);
+        deliver(board.stack(), repeat);
+        std::string const what{withFin ? "its data and FIN again" : "its data again"};
+        check(c->state == TcpState::closed && c->reason() == TcpCloseReason::peerFin,
+              what + ": the connection is over");
+        check(board.link.transmitted == sentBefore, what + ": nothing is sent for it any more");
+        check(moved(board, before, "tcp_rx_duplicate_segments") == 0,
+              what + ": nothing of the segment is read behind its acknowledgement");
+    }
+}
+
 // The other way round: the data again, now with the FIN behind it. The FIN is at RCV.NXT, so the segment is
 // acceptable (RFC 9293 section 3.10.7.4, table 6: its last sequence number is in the window); the octets before it
 // are a duplicate, and the FIN ends the stream.
@@ -3580,6 +3623,7 @@ int main() {
         testARepeatedFinIsADuplicateNotAFinPastTheEnd();
         testAFinOnTheLastOctetReceivedEndsNothing();
         testARepeatUpToRcvNxtAfterTheFinIsAnswered();
+        testTheAcknowledgementOfOurFinInLastAckEndsTheSegment();
         testOldDataWithAFinInSequenceIsADuplicateAndTheEnd();
         testTheFinOfTheSegmentThatFillsTheHoleComesFirst();
         testWhatTheLayersBelowDoNotTakeIsCounted();

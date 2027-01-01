@@ -1763,4 +1763,12 @@ MUTANTS += [
         'target': 'test_tcp_discards',
         'command': ['{build}/net/test_tcp_discards'],
     },
+    {
+        'name': '9293-3.10.7.4-last-ack: the segment that ends LAST-ACK is read on, and answered (the old code)',
+        'file': 'src/kvasir/Net/Tcp.hpp',
+        'old': '        if(connection.state == TcpState::closed) { return; }\n        // "or if new data is received',
+        'new': '        // "or if new data is received',
+        'target': 'test_tcp_discards',
+        'command': ['{build}/net/test_tcp_discards'],
+    },
 ]
