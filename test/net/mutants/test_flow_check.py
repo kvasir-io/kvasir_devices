@@ -318,7 +318,7 @@ MUTANTS += [
 # (refusalsOwed; test_sim_ring_radio `theRadiosStagingRing`, seed 3), and an acknowledgement that says something new
 # is not taken for it; an acknowledgement alone, taken, is owed none (onlyAcknowledges).
 _REFUSED = '''        if(segment.ackFlag && refusable) {'''
-_PAYS = '''            if(nothingNew && connection.refusalsOwed != 0) {'''
+_PAYS = '''            if(!probe && nothingNew && connection.refusalsOwed != 0) {'''
 MUTANTS += [
     _flow('repeatedAck: the next run forgives the refusals',
           '''            if(at > connection.refusalsBy) { connection.refusalsOwed = 0; }''',
@@ -333,11 +333,12 @@ MUTANTS += [
           '''connection.answersOwed == 0 && connection.refusalsOwed == 0)''',
           '''connection.answersOwed == 0)'''),
     _flow('repeatedAck: no acknowledgement pays a refusal',
-          _PAYS, '''            if(false && nothingNew && connection.refusalsOwed != 0) {'''),
+          _PAYS, '''            if(false && !probe && nothingNew && connection.refusalsOwed != 0) {'''),
     _flow('repeatedAck: a window update pays the refusal behind it', _PAYS,
           '''            if((nothingNew || segment.ackFlag) && connection.refusalsOwed != 0) {'''),
     _flow("repeatedAck: the answer beside another segment's pays that one first", _PAYS,
-          '''            if(nothingNew && connection.answersOwed == 0 && connection.refusalsOwed != 0) {'''),
+          '''            if(!probe && nothingNew && connection.answersOwed == 0
+                && connection.refusalsOwed != 0) {'''),
     _flow('repeatedAck: every segment counts as refused', _REFUSED,
           '''        if(segment.ackFlag) {'''),
     _flow('repeatedAck: a segment outside the window is no refusal', _REFUSED,
@@ -445,4 +446,10 @@ MUTANTS += [
           '''            if(!resolving(key)) { continue; }
             connection.owed.reset();''',
           '''            connection.owed.reset();'''),
+    _flow('repeatedAck: a keepalive counts as one of the answers owed',
+          '''            } else if(!probe && connection.answersOwed != 0) {''',
+          '''            } else if(connection.answersOwed != 0) {'''),
+    _flow('repeatedAck: a keepalive counts as the answer to a refused segment',
+          '''            if(!probe && nothingNew && connection.refusalsOwed != 0) {''',
+          '''            if(nothingNew && connection.refusalsOwed != 0) {'''),
 ]

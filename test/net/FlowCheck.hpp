@@ -825,12 +825,12 @@ private:
             }
             // Which answer it is: one that says nothing new is a refused segment's, if one is owed. One that does -
             // data acknowledged, room - need not be: a window update made before the segment came may still have been
-            // in the driver's ring, the answer behind it.
+            // in the driver's ring, the answer behind it. A probe asks the peer, it answers nothing.
             bool const nothingNew
               = connection.lastSaid && saysTheSame(*connection.lastSaid, segment);
-            if(nothingNew && connection.refusalsOwed != 0) {
+            if(!probe && nothingNew && connection.refusalsOwed != 0) {
                 --connection.refusalsOwed;
-            } else if(connection.answersOwed != 0) {
+            } else if(!probe && connection.answersOwed != 0) {
                 --connection.answersOwed;
             }
         } else {

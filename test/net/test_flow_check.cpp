@@ -590,6 +590,35 @@ void testAPureAcknowledgementIsNotRepeatedForNothing() {
               "and a third time: refused" + named(talk.found));
     }
     {
+        // All three waited for the peer's hardware address: a keepalive (RFC 9293 section 3.8.4) made before the
+        // segment came asks, it does not answer.
+        Talk talk;
+        talk.open();
+        talk.them({.flags = ack | psh, .seq = theirs, .ackNumber = ours, .length = 100});
+        talk.them({.flags = ack | psh, .seq = theirs, .ackNumber = ours, .length = 100});
+        talk.us({.seq = ours - 1, .ackNumber = theirs});
+        talk.us({.seq = ours, .ackNumber = theirs + 100});
+        talk.us({.seq = ours, .ackNumber = theirs + 100});
+        check(talk.clean(),
+              "a keepalive in front of the two answers is none of them: clean" + named(talk.found));
+        talk.us({.seq = ours, .ackNumber = theirs + 100});
+        check(says(talk.found, FlowCheck::repeatedAck),
+              "and a third answer: refused" + named(talk.found));
+    }
+    {
+        Talk talk;
+        talk.open();
+        talk.them({.flags = ack | psh, .seq = theirs, .ackNumber = ours, .length = 100});
+        talk.us({.seq = ours, .ackNumber = theirs + 100});
+        talk.them({.flags = ack | psh, .seq = theirs, .ackNumber = ours, .length = 50});
+        talk.them({.flags = ack | psh, .seq = theirs, .ackNumber = ours, .length = 50});
+        talk.us({.seq = ours - 1, .ackNumber = theirs + 100});
+        talk.us({.seq = ours, .ackNumber = theirs + 100});
+        talk.us({.seq = ours, .ackNumber = theirs + 100});
+        check(talk.clean(),
+              "nor of the answers to two repeats it refused: clean" + named(talk.found));
+    }
+    {
         Talk talk;
         talk.open();
         talk.them({.flags = ack | psh, .seq = theirs + 100, .ackNumber = ours, .length = 100});
